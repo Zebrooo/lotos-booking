@@ -32,7 +32,7 @@ async function paidBooking() {
 describe("runOnce", () => {
   it("проходит все очереди и говорит, сколько сделал", async () => {
     await paidBooking();
-    expect(await runOnce(deps())).toEqual({ expired: 0, polled: 0, refunds: 0, receipts: 1, reminders: 0, notifications: 1, errors: 0 });
+    expect(await runOnce(deps())).toEqual({ expired: 0, polled: 0, refunds: 0, receipts: 1, fiscalChecked: 0, reminders: 0, notifications: 1, errors: 0 });
   });
 
   it("при занятой блокировке ничего не делает", async () => {

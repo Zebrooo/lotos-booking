@@ -153,8 +153,9 @@ export async function seedDemoV2(sql: Sql, now: Date, opts: { staffPassword: str
         }
         const [l] = await tx<{ id: number }[]>`insert into ledger (booking_id, kind, amount_kopecks, payment_id, channel, detail, created_at)
           values (${bk!.id}, 'advance', 40000, ${paymentId}, ${b.paid}, ${detail}, ${paidAt}) returning id`;
-        await tx`insert into receipts (booking_id, kind, ledger_id, amount_kopecks, phone, provider, status, attempts)
-          values (${bk!.id}, 'advance', ${l!.id}, 40000, ${e164(b.phone)}, 'log', 'sent', 1)`;
+        // Наличные пробивает касса регистратуры, оплату по ссылке — облачная касса.
+        await tx`insert into receipts (booking_id, kind, ledger_id, amount_kopecks, phone, provider, status, attempts, issuer)
+          values (${bk!.id}, 'advance', ${l!.id}, 40000, ${e164(b.phone)}, ${b.paid === "cash" ? "desk" : "log"}, 'sent', 1, ${b.paid === "cash" ? "desk" : "online"})`;
         if (b.settle) {
           await tx`insert into ledger (booking_id, kind, amount_kopecks, channel, detail, created_at)
             values (${bk!.id}, 'settle', 40000, 'manual', 'чек при оказании услуги', ${startsAt})`;
@@ -163,8 +164,8 @@ export async function seedDemoV2(sql: Sql, now: Date, opts: { staffPassword: str
         if (b.cancel?.refunded) {
           const [rl] = await tx<{ id: number }[]>`insert into ledger (booking_id, kind, amount_kopecks, payment_id, channel, detail, created_at)
             values (${bk!.id}, 'refund', 40000, ${paymentId}, ${b.paid}, 'на карту', ${createdAt}) returning id`;
-          await tx`insert into receipts (booking_id, kind, ledger_id, amount_kopecks, phone, provider, status, attempts)
-            values (${bk!.id}, 'refund', ${rl!.id}, 40000, ${e164(b.phone)}, 'log', 'sent', 1)`;
+          await tx`insert into receipts (booking_id, kind, ledger_id, amount_kopecks, phone, provider, status, attempts, issuer)
+            values (${bk!.id}, 'refund', ${rl!.id}, 40000, ${e164(b.phone)}, ${b.paid === "cash" ? "desk" : "log"}, 'sent', 1, ${b.paid === "cash" ? "desk" : "online"})`;
         }
       }
       return { id: bk!.id, patientId: p!.id };

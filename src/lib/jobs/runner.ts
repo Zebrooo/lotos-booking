@@ -9,7 +9,7 @@ import type { Notifier } from "@/ports/notify";
 import type { PaymentProvider } from "@/ports/payment";
 import type { SmsSender } from "@/ports/sms";
 import { expireHolds } from "@/lib/usecases/expire";
-import { sendPendingReceipts, sendQueuedNotifications, retryRefunds, queueReminders, pollPendingPayments, type MailSettings } from "./sweeps";
+import { sendPendingReceipts, checkReceipts, sendQueuedNotifications, retryRefunds, queueReminders, pollPendingPayments, type MailSettings } from "./sweeps";
 
 /** Ключ сессионной блокировки: «lotos» в ASCII, чтобы не пересечься с чужими. */
 export const RUNNER_LOCK_KEY = 0x6c6f746f73;
@@ -42,6 +42,7 @@ export async function runOnce(d: RunnerDeps): Promise<Record<string, number>> {
       await step("polled", () => pollPendingPayments(d.sql, d.payment, d.clock));
       await step("refunds", () => retryRefunds(d.sql, d.payment));
       await step("receipts", () => sendPendingReceipts(d.sql, d.fiscal));
+      await step("fiscalChecked", () => checkReceipts(d.sql, d.fiscal, d.clock));
       await step("reminders", () => queueReminders(d.sql, d.clock));
       await step("notifications", () => sendQueuedNotifications(d.sql, { notifier: d.notify, sms: d.sms }, d.mail, d.clock));
       const { errors, ...counts } = result;

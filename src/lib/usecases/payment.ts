@@ -59,7 +59,7 @@ export async function applyPaymentNotification(sql: Sql, clock: Clock, input: { 
     const [l] = await tx<{ id: number }[]>`insert into ledger (booking_id, kind, amount_kopecks, payment_id, channel, detail)
       values (${b!.id}, 'advance', ${p.amountKopecks}, ${p.id}, 'online', ${`Онлайн · ${n.externalId} · чек аванса`}) returning id`;
     // Чек — на телефон (как в дизайне v2), копия на почту — по настройке кабинета.
-    await queueReceipt(tx, { bookingId: b!.id, kind: "advance", ledgerId: l!.id, amountKopecks: p.amountKopecks });
+    await queueReceipt(tx, { bookingId: b!.id, kind: "advance", ledgerId: l!.id, amountKopecks: p.amountKopecks, issuer: "online" });
     const t = transition(b!.status, "pay", "system");
     if (!t.ok) return { outcome: "paid_after_expiry" as const };
     await tx`update bookings set status = ${t.status}, paid_at = ${now}, hold_until = null where id = ${b!.id}`;

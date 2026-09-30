@@ -96,7 +96,7 @@ export async function executeRefund(sql: Sql, payment: PaymentProvider, refundId
     if (!ok.ok) throw new Error(`журнал записи ${r.bookingId}: ${ok.reason}`);
     const [l] = await tx<{ id: number }[]>`insert into ledger (booking_id, kind, amount_kopecks, payment_id, channel, detail)
       values (${r.bookingId}, 'refund', ${r.amountKopecks}, ${r.paymentId}, 'online', 'на карту') returning id`;
-    await queueReceipt(tx, { bookingId: r.bookingId, kind: "refund", ledgerId: l!.id, amountKopecks: r.amountKopecks });
+    await queueReceipt(tx, { bookingId: r.bookingId, kind: "refund", ledgerId: l!.id, amountKopecks: r.amountKopecks, issuer: "online" });
     await tx`update refunds set status = 'done', external_id = ${res.refundId}, attempts = attempts + 1 where id = ${r.id}`;
   });
   return { ok: true };

@@ -1,46 +1,94 @@
 // src/adapters/index.ts
+// Выбор адаптеров по переменным окружения. В разработке — заглушки: платёж
+// через страницу-имитацию банка, СМС и чеки в лог. В production заглушки
+// запрещены: запуск без настоящих ключей упадёт сразу, а не на первом пациенте.
 import type { PaymentProvider } from "@/ports/payment";
 import type { Fiscalizer } from "@/ports/fiscal";
 import type { Notifier } from "@/ports/notify";
 import type { Clock } from "@/ports/clock";
 import type { SmsSender } from "@/ports/sms";
 import { createFakePaymentProvider } from "./payment-fake";
+import { createYooKassaProvider } from "./payment-yookassa";
 import { logFiscalizer } from "./fiscal-log";
+import { createAtolFiscalizer, type AtolOptions } from "./fiscal-atol";
 import { logNotifier } from "./notify-log";
 import { createSmtpNotifier } from "./notify-smtp";
 import nodemailer from "nodemailer";
 import { systemClock } from "./clock-system";
 import { logSms } from "./sms-log";
+import { createSmsRuSender } from "./sms-smsru";
 
 export type Adapters = { payment: PaymentProvider; fiscal: Fiscalizer; notify: Notifier; sms: SmsSender; clock: Clock };
+type Env = Record<string, string | undefined>;
 
-export function loadAdapters(env: Record<string, string | undefined>): Adapters {
-  const provider = env.PAYMENT_PROVIDER || "fake";
-  if (env.NODE_ENV === "production" && provider === "fake") {
-    throw new Error("PAYMENT_PROVIDER=fake запрещён в production");
+const need = (env: Env, names: string[], what: string) => {
+  const missing = names.filter(n => !env[n]);
+  if (missing.length) throw new Error(`${what} требует ${missing.join(", ")}`);
+};
+const SNO = ["osn", "usn_income", "usn_income_outcome", "esn", "patent"] as const;
+const VAT = ["none", "vat0", "vat5", "vat7", "vat10", "vat20"] as const;
+
+function payment(env: Env, prod: boolean): PaymentProvider {
+  const name = env.PAYMENT_PROVIDER || "fake";
+  if (name === "fake") {
+    if (prod) throw new Error("PAYMENT_PROVIDER=fake запрещён в production");
+    return createFakePaymentProvider({ baseUrl: env.SITE_URL || "http://localhost:3000", secret: env.FAKE_PAYMENT_SECRET || "dev-secret" });
   }
-  const smsName = env.SMS_PROVIDER || "log";
-  if (env.NODE_ENV === "production" && smsName === "log") {
-    throw new Error("SMS_PROVIDER=log запрещён в production: коды уходили бы в лог, а не пациентам");
+  if (name === "yookassa") {
+    if (!env.YOOKASSA_SHOP_ID || !env.YOOKASSA_SECRET_KEY) throw new Error("PAYMENT_PROVIDER=yookassa требует YOOKASSA_SHOP_ID и YOOKASSA_SECRET_KEY");
+    if (prod && env.YOOKASSA_SECRET_KEY.startsWith("test_")) throw new Error("В production указан тестовый ключ ЮKassa (test_…)");
+    return createYooKassaProvider({ shopId: env.YOOKASSA_SHOP_ID, secretKey: env.YOOKASSA_SECRET_KEY });
   }
-  if (smsName !== "log") throw new Error(`Неизвестный SMS_PROVIDER: ${smsName}`);
-  let payment: PaymentProvider;
-  if (provider === "fake") {
-    payment = createFakePaymentProvider({ baseUrl: env.SITE_URL || "http://localhost:3000", secret: env.FAKE_PAYMENT_SECRET || "dev-secret" });
-  } else {
-    throw new Error(`Неизвестный PAYMENT_PROVIDER: ${provider}`);
+  throw new Error(`Неизвестный PAYMENT_PROVIDER: ${name}`);
+}
+
+function sms(env: Env, prod: boolean): SmsSender {
+  const name = env.SMS_PROVIDER || "log";
+  if (name === "log") {
+    if (prod) throw new Error("SMS_PROVIDER=log запрещён в production: коды уходили бы в лог, а не пациентам");
+    return logSms;
   }
-  const fiscalName = env.FISCALIZER || "log";
-  if (fiscalName !== "log") throw new Error(`Неизвестный FISCALIZER: ${fiscalName}`);
-  const notifyName = env.NOTIFIER || "log";
-  let notify: Notifier;
-  if (notifyName === "log") {
-    notify = logNotifier;
-  } else if (notifyName === "smtp") {
+  if (name === "smsru") {
+    need(env, ["SMSRU_API_ID"], "SMS_PROVIDER=smsru");
+    const test = env.SMSRU_TEST === "1";
+    if (prod && test) throw new Error("SMSRU_TEST=1 запрещён в production: СМС не доходили бы до пациентов");
+    return createSmsRuSender({ apiId: env.SMSRU_API_ID!, from: env.SMSRU_FROM || undefined, test });
+  }
+  throw new Error(`Неизвестный SMS_PROVIDER: ${name}`);
+}
+
+function fiscal(env: Env, prod: boolean): Fiscalizer {
+  const name = env.FISCALIZER || "log";
+  if (name === "log") {
+    if (prod) throw new Error("FISCALIZER=log запрещён в production: чеки по 54-ФЗ обязательны");
+    return logFiscalizer;
+  }
+  if (name === "atol") {
+    need(env, ["ATOL_LOGIN", "ATOL_PASSWORD", "ATOL_GROUP", "ATOL_INN", "ATOL_SNO", "ATOL_COMPANY_EMAIL"], "FISCALIZER=atol");
+    const sno = env.ATOL_SNO as AtolOptions["sno"];
+    if (!(SNO as readonly string[]).includes(sno)) throw new Error(`ATOL_SNO: одно из ${SNO.join(", ")}`);
+    const vat = (env.ATOL_VAT || "none") as AtolOptions["vat"];
+    if (!(VAT as readonly string[]).includes(vat)) throw new Error(`ATOL_VAT: одно из ${VAT.join(", ")}`);
+    return createAtolFiscalizer({
+      baseUrl: env.ATOL_URL || "https://online.atol.ru/possystem/v5",
+      login: env.ATOL_LOGIN!, password: env.ATOL_PASSWORD!, groupCode: env.ATOL_GROUP!, inn: env.ATOL_INN!, sno, vat,
+      companyEmail: env.ATOL_COMPANY_EMAIL!, paymentAddress: env.ATOL_PAYMENT_ADDRESS || env.SITE_URL || "",
+    });
+  }
+  throw new Error(`Неизвестный FISCALIZER: ${name}`);
+}
+
+function notify(env: Env): Notifier {
+  const name = env.NOTIFIER || "log";
+  if (name === "log") return logNotifier;
+  if (name === "smtp") {
     if (!env.SMTP_URL || !env.MAIL_FROM) throw new Error("NOTIFIER=smtp требует SMTP_URL и MAIL_FROM");
-    notify = createSmtpNotifier({ transport: nodemailer.createTransport(env.SMTP_URL), from: env.MAIL_FROM });
-  } else {
-    throw new Error(`Неизвестный NOTIFIER: ${notifyName}`);
+    return createSmtpNotifier({ transport: nodemailer.createTransport(env.SMTP_URL), from: env.MAIL_FROM });
   }
-  return { payment, fiscal: logFiscalizer, notify, sms: logSms, clock: systemClock };
+  throw new Error(`Неизвестный NOTIFIER: ${name}`);
+}
+
+export function loadAdapters(env: Env): Adapters {
+  const prod = env.NODE_ENV === "production";
+  return { payment: payment(env, prod), sms: sms(env, prod), fiscal: fiscal(env, prod), notify: notify(env), clock: systemClock };
 }
