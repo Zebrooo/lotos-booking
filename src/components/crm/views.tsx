@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { BookingVM } from "@/lib/crm/view";
 import { reconcileAction, requestDayOffAction } from "@/app/crm/actions";
+import { addIncomingAction } from "@/app/crm/admin-actions";
 import { useBoard } from "./board";
 import { CrmDialog } from "./shell";
 
@@ -75,13 +76,16 @@ export function ReconView(props: { incoming: IncomingVM[]; waiting: BookingVM[];
   const [wait, setWait] = useState<number | null>(props.preselect);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [manual, setManual] = useState(false);
+  const [manualErr, setManualErr] = useState<string | null>(null);
   const can = pay != null && wait != null;
   return (
     <>
       <div style={{ background: "var(--color-surface)", padding: "14px 16px", fontSize: 13, textWrap: "pretty", maxWidth: 900, borderRadius: 24 }}>{props.note}</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(340px,1fr))", gap: 24, alignItems: "start" }}>
         <div style={{ display: "flex", flexDirection: "column" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", paddingBottom: 8, borderBottom: "1px solid var(--color-divider)" }}><span style={kicker}>Поступления из банка</span><span style={{ fontSize: 12 }}>{props.incoming.length} не сопоставлено</span></div>
+          <div style={{ display: "flex", justifyContent: "space-between", paddingBottom: 8, borderBottom: "1px solid var(--color-divider)" }}><span style={kicker}>Поступления из банка</span><span style={{ fontSize: 12, display: "flex", gap: 10 }}>{props.incoming.length} не сопоставлено
+            <button onClick={() => { setManualErr(null); setManual(true); }} style={{ font: "inherit", fontSize: 12, border: 0, background: "transparent", color: "var(--color-accent-700)", cursor: "pointer", padding: 0 }}>+ Внести вручную</button></span></div>
           {props.incoming.map(p => (
             <div key={p.id} role="button" tabIndex={0} aria-pressed={pay === p.id} onClick={() => { setPay(p.id); setErr(null); }} onKeyDown={e => { if (e.key === "Enter") setPay(p.id); }}
               style={{ padding: 12, borderBottom: "1px solid var(--color-divider)", cursor: "pointer", display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: "4px 12px", background: pay === p.id ? tx : "transparent", color: pay === p.id ? bgc : tx }}>
@@ -110,6 +114,15 @@ export function ReconView(props: { incoming: IncomingVM[]; waiting: BookingVM[];
         })} style={{ padding: "12px 16px", minWidth: 260, justifyContent: "space-between" }}>Сопоставить и подтвердить<span>→</span></button>
         <span role={err ? "alert" : undefined} style={{ fontSize: 13, color: err ? "var(--color-danger)" : "var(--color-neutral-700)" }}>{err ?? (can ? "Будет пробит чек аванса и запись подтвердится." : "Выберите поступление слева и запись справа.")}</span>
       </div>
+      {manual && (
+        <CrmDialog busy={pending} error={manualErr} onClose={() => setManual(false)}
+          spec={{ title: "Поступление вручную", body: "Если СМС банка не переслалось само: скопируйте его текст или строку выписки — сумму, время и плательщика.", textPh: "Например: 400р Гаврилова Н. П. 13:51", ok: "Добавить", note: "Сумму найдём в тексте. Поступление появится в списке слева." }}
+          onOk={(_, text) => start(async () => {
+            const r = await addIncomingAction(text);
+            if (!r.ok) { setManualErr(r.error); return; }
+            setManual(false); router.refresh();
+          })} />
+      )}
     </>
   );
 }

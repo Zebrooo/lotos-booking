@@ -76,10 +76,13 @@ export async function bookingOfPhone(sql: Db, phone: string, bookingId: number):
 export async function receiptOfPhone(sql: Db, phone: string, ledgerId: number): Promise<{
   kind: "advance" | "settle" | "refund"; amountKopecks: number; createdAt: Date; status: "pending" | "sent" | "failed";
   phone: string | null; email: string | null; externalId: string | null; serviceTitle: string; patient: string; startsAt: Date;
+  issuer: "online" | "desk"; fiscal: { fn?: string; fd?: number; fp?: number; ofdUrl?: string } | null;
 } | null> {
   const [r] = await sql<{ kind: "advance" | "settle" | "refund"; amountKopecks: number; createdAt: Date; status: "pending" | "sent" | "failed";
-    phone: string | null; email: string | null; externalId: string | null; service: { title: string }; patient: string; startsAt: Date }[]>`
-    select r.kind, r.amount_kopecks, r.created_at, r.status, r.phone, nullif(r.email, '') as email, r.external_id, b.service, p.full_name as patient, b.starts_at
+    phone: string | null; email: string | null; externalId: string | null; service: { title: string }; patient: string; startsAt: Date;
+    issuer: "online" | "desk"; fiscal: { fn?: string; fd?: number; fp?: number; ofdUrl?: string } | null }[]>`
+    select r.kind, r.amount_kopecks, r.created_at, r.status, r.phone, nullif(r.email, '') as email, r.external_id, b.service, p.full_name as patient, b.starts_at,
+      r.issuer, r.fiscal
     from receipts r join bookings b on b.id = r.booking_id join patients p on p.id = b.patient_id
     where r.ledger_id = ${ledgerId} and (p.phone = ${phone} or b.booker_phone = ${phone})`;
   return r ? { ...r, serviceTitle: r.service.title } : null;

@@ -19,6 +19,7 @@ export type CrmBooking = {
   cancelledAt: Date | null; cancelledBy: "patient" | "clinic" | null; cancelReason: string | null; movedTo: { startsAt: Date; doctorShort: string } | null;
   reminder: { kind: "sent" | "queued" | "planned" | "none" | "not_site"; at: Date | null };
   ops: CrmOp[];
+  receipts: { kind: "advance" | "settle" | "refund"; issuer: "online" | "desk"; status: "pending" | "sent" | "failed"; fd: number | null; error: string | null }[];
 };
 export type CrmDoctor = { id: number; short: string; full: string; spec: string; room: string | null };
 
@@ -74,6 +75,8 @@ export async function crmBookings(sql: Db, clock: Clock, f: Filter): Promise<Crm
   const moved = await sql<{ fromId: number; startsAt: Date; title: string }[]>`
     select b.transferred_from_id as from_id, b.starts_at, r.title from bookings b join resources r on r.id = b.resource_id
     where b.transferred_from_id in ${sql(ids)}`;
+  const receipts = await sql<{ bookingId: number; kind: "advance" | "settle" | "refund"; issuer: "online" | "desk"; status: "pending" | "sent" | "failed"; fiscal: { fd?: number } | null; lastError: string | null }[]>`
+    select booking_id, kind, issuer, status, fiscal, last_error from receipts where booking_id in ${sql(ids)} order by id`;
   const reminders = await sql<{ bookingId: number; status: string; sentAt: Date | null; createdAt: Date }[]>`
     select booking_id, status, sent_at, created_at from notifications where booking_id in ${sql(ids)} and template = 'booking_reminder'`;
 
@@ -120,6 +123,7 @@ export async function crmBookings(sql: Db, clock: Clock, f: Filter): Promise<Crm
       consentPending: b.patientConsentToken != null && b.patientConsentAt == null, money, refundMethod: ref[0]?.method ?? null,
       cancelledAt: b.cancelledAt, cancelledBy: b.cancelledBy, cancelReason: b.cancelReason,
       movedTo: mv ? { startsAt: mv.startsAt, doctorShort: shortName(mv.title) } : null, reminder, ops,
+      receipts: receipts.filter(r => r.bookingId === b.id).map(r => ({ kind: r.kind, issuer: r.issuer, status: r.status, fd: r.fiscal?.fd ?? null, error: r.lastError })),
     };
   });
 }

@@ -31,9 +31,10 @@ export default async function Receipt(props: PageProps<"/kabinet/chek/[ledgerId]
     { k: "Услуга", v: `${r.serviceTitle}, приём ${dateNum(localDay(r.startsAt))} в ${hhmmOf(r.startsAt)}` },
     { k: "Пациент", v: r.patient },
     { k: "Дата чека", v: `${dateNum(localDay(r.createdAt))} ${localDay(r.createdAt).slice(0, 4)}, ${hhmmOf(r.createdAt)}` },
-    { k: "Статус", v: STATUS[r.status] },
-    ...(to ? [{ k: "Куда отправлен", v: to }] : []),
-    ...(r.externalId ? [{ k: "Номер в кассе", v: r.externalId }] : []),
+    { k: "Касса", v: r.issuer === "desk" ? "Касса регистратуры — чек выдан при расчёте" : "Онлайн-касса" },
+    ...(r.issuer === "online" ? [{ k: "Статус", v: STATUS[r.status] }] : []),
+    ...(r.issuer === "online" && to ? [{ k: "Куда отправлен", v: to }] : []),
+    ...(r.fiscal?.fn ? [{ k: "ФН · ФД · ФП", v: `${r.fiscal.fn} · ${r.fiscal.fd ?? "—"} · ${r.fiscal.fp ?? "—"}` }] : []),
     { k: "Продавец", v: `${config.clinic.legalName} · ${config.clinic.address}` },
   ];
   return (
@@ -51,7 +52,10 @@ export default async function Receipt(props: PageProps<"/kabinet/chek/[ledgerId]
             </div>
           ))}
         </div>
-        <span style={{ fontSize: 13, color: "var(--color-neutral-700)", textWrap: "pretty" }}>Электронный чек с фискальными реквизитами приходит от кассы по СМС или на почту. Бумажную копию выдаст регистратура.</span>
+        {r.fiscal?.ofdUrl && <a href={r.fiscal.ofdUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary" style={{ alignSelf: "flex-start" }}>Чек на сайте ОФД →</a>}
+        <span style={{ fontSize: 13, color: "var(--color-neutral-700)", textWrap: "pretty" }}>{r.issuer === "desk"
+          ? "Этот чек напечатала касса регистратуры, когда вы платили. Копию можно попросить там же."
+          : "Электронный чек с фискальными реквизитами приходит от кассы по СМС или на почту. Бумажную копию выдаст регистратура."}</span>
       </section>
     </Main>
   );
