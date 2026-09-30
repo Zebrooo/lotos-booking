@@ -46,7 +46,8 @@ async function acceptAdvance(tx: Db, b: Locked, now: Date, channel: "cash" | "ma
   if (!ok.ok) throw new Error(`журнал записи ${b.id}: ${ok.reason}`);
   const [l] = await tx<{ id: number }[]>`insert into ledger (booking_id, kind, amount_kopecks, channel, detail)
     values (${b.id}, 'advance', ${b.service.prepayKopecks}, ${channel}, ${detail}) returning id`;
-  await queueReceipt(tx, { bookingId: b.id, kind: "advance", ledgerId: l!.id, amountKopecks: b.service.prepayKopecks });
+  // Наличные — чек печатает касса регистратуры; сверенный перевод — облачная касса, чек придёт на телефон.
+  await queueReceipt(tx, { bookingId: b.id, kind: "advance", ledgerId: l!.id, amountKopecks: b.service.prepayKopecks, issuer: channel === "cash" ? "desk" : "online" });
   await tx`update bookings set status = 'confirmed', paid_at = ${now}, hold_until = null where id = ${b.id}`;
   // Записавшимся на сайте — СМС; записанным по телефону и на стойке СМС не шлём (дизайн v2).
   if (b.source === "site") await queueSms(tx, b.id, "booking_confirmed");
@@ -150,7 +151,7 @@ export async function giveManualRefund(sql: Sql, clock: Clock, input: { bookingI
     if (!ok.ok) throw new Error(`журнал записи ${input.bookingId}: ${ok.reason}`);
     const [l] = await tx<{ id: number }[]>`insert into ledger (booking_id, kind, amount_kopecks, channel, detail, created_at)
       values (${input.bookingId}, 'refund', ${r.amountKopecks}, ${r.method === "cash" ? "cash" : "manual"}, ${r.method === "cash" ? "наличными в регистратуре" : "переводом"}, ${now}) returning id`;
-    await queueReceipt(tx, { bookingId: input.bookingId, kind: "refund", ledgerId: l!.id, amountKopecks: r.amountKopecks });
+    await queueReceipt(tx, { bookingId: input.bookingId, kind: "refund", ledgerId: l!.id, amountKopecks: r.amountKopecks, issuer: r.method === "cash" ? "desk" : "online" });
     await tx`update refunds set status = 'done', done_by = ${input.adminId}, attempts = attempts + 1 where id = ${r.id}`;
     await audit(tx, input.adminId, "manual_refund", input.bookingId, { method: r.method });
     return { ok: true as const };

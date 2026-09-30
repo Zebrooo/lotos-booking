@@ -45,4 +45,11 @@ describe("receiveNotification", () => {
     const [p] = await sql<{ status: string }[]>`select status from payments`;
     expect(p!.status).toBe("created");
   });
+  it("промежуточное событие провайдера — 200 без изменений записи, чтобы провайдер не повторял его сутки", async () => {
+    const { h } = await pendingPayment();
+    const waiting = { ...fake, parseNotification: async () => ({ ignore: "платёж ещё не завершён" }) };
+    expect(await receiveNotification(sql, clock, waiting, "fake", post({}))).toEqual({ status: 200, body: "ignored" });
+    const [b] = await sql<{ status: string }[]>`select status from bookings where id = ${h.bookingId}`;
+    expect(b!.status).toBe("held");
+  });
 });

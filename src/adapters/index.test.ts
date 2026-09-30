@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { loadAdapters } from "./index";
 
+const PROD = {
+  NODE_ENV: "production", PAYMENT_PROVIDER: "yookassa", YOOKASSA_SHOP_ID: "123456", YOOKASSA_SECRET_KEY: "live_x",
+  SMS_PROVIDER: "smsru", SMSRU_API_ID: "KEY", SMSRU_SENDER: "LOTOS_EMAN", FISCALIZER: "atol", ATOL_LOGIN: "l", ATOL_PASSWORD: "p", ATOL_GROUP: "group1",
+  ATOL_INN: "7449000000", ATOL_SNO: "usn_income", ATOL_COMPANY_EMAIL: "kassa@lotos74.ru", SITE_URL: "https://zapis.lotos74.ru",
+};
+
 describe("loadAdapters", () => {
   it("в разработке заглушки по умолчанию", () => {
     const a = loadAdapters({ NODE_ENV: "development" });
@@ -14,7 +20,7 @@ describe("loadAdapters", () => {
   });
   it("СМС: заглушка в лог по умолчанию, в production запрещена", () => {
     expect(loadAdapters({ NODE_ENV: "development" }).sms.name).toBe("log");
-    expect(() => loadAdapters({ NODE_ENV: "production", PAYMENT_PROVIDER: "real", SMS_PROVIDER: "log" })).toThrow(/SMS_PROVIDER/);
+    expect(() => loadAdapters({ ...PROD, SMS_PROVIDER: "log" })).toThrow(/SMS_PROVIDER/);
   });
   it("SMSC требует API-ключ и зарегистрированное имя отправителя", () => {
     expect(() => loadAdapters({ NODE_ENV: "development", SMS_PROVIDER: "smsc" })).toThrow(/SMSC_API_KEY/);
@@ -44,5 +50,26 @@ describe("loadAdapters", () => {
   });
   it("неизвестный поставщик — ошибка", () => {
     expect(() => loadAdapters({ NODE_ENV: "development", PAYMENT_PROVIDER: "nobody" })).toThrow(/PAYMENT_PROVIDER/);
+  });
+  it("боевой набор: ЮKassa, SMS.ru, АТОЛ Онлайн", () => {
+    const a = loadAdapters(PROD);
+    expect([a.payment.name, a.sms.name, a.fiscal.name]).toEqual(["yookassa", "smsru", "atol"]);
+  });
+  it("касса-заглушка в production запрещена: чеки обязательны по 54-ФЗ", () => {
+    expect(() => loadAdapters({ ...PROD, FISCALIZER: "log" })).toThrow(/FISCALIZER=log/);
+  });
+  it("каждому адаптеру — свои ключи; нет ключа — понятная ошибка при запуске", () => {
+    expect(() => loadAdapters({ ...PROD, YOOKASSA_SECRET_KEY: "" })).toThrow(/YOOKASSA_SHOP_ID и YOOKASSA_SECRET_KEY/);
+    expect(() => loadAdapters({ ...PROD, SMSRU_API_ID: "" })).toThrow(/SMSRU_API_ID/);
+    expect(() => loadAdapters({ ...PROD, ATOL_INN: "" })).toThrow(/ATOL_INN/);
+    expect(() => loadAdapters({ ...PROD, ATOL_SNO: "envd" })).toThrow(/ATOL_SNO/);
+  });
+  it("тестовые ключи ЮKassa в production запрещены", () => {
+    expect(() => loadAdapters({ ...PROD, YOOKASSA_SECRET_KEY: "test_abc" })).toThrow(/тестовый ключ/);
+  });
+  it("демо-стенд в production: имитация оплаты по явному флагу, чеки тогда в логе", () => {
+    const demo = { ...PROD, PAYMENT_PROVIDER: "fake", FISCALIZER: "log", ALLOW_DEMO_PAYMENTS: "1" };
+    expect(loadAdapters(demo).fiscal.name).toBe("log");
+    expect(() => loadAdapters({ ...demo, ALLOW_DEMO_PAYMENTS: "0" })).toThrow(/ALLOW_DEMO_PAYMENTS/);
   });
 });
