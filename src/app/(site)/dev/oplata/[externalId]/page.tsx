@@ -4,13 +4,14 @@ import { appConfig } from "@/lib/config";
 import { rub } from "@/lib/format";
 import { Stepper, Main } from "@/components/site/stepper";
 import { fakePayAction } from "./actions";
+import { isLive } from "@/lib/demo";
 
 // Имитация страницы банка-эквайера — как в прототипе. Только при заглушке
 // платежей и вне production; в бою сюда ведёт ссылка настоящего банка.
 export default async function FakeBank(props: PageProps<"/dev/oplata/[externalId]">) {
   const { externalId } = await props.params;
   const { sql, adapters } = app();
-  if (adapters.payment.name !== "fake" || process.env.NODE_ENV === "production") notFound();
+  if (adapters.payment.name !== "fake" || isLive()) notFound();
   const [p] = await sql<{ amountKopecks: number; status: string }[]>`select amount_kopecks, status from payments where provider = 'fake' and external_id = ${externalId}`;
   if (!p) notFound();
   const { clinic } = appConfig(process.env, { strict: false });

@@ -106,6 +106,7 @@ function notify(env: Env): Notifier {
 }
 
 export function loadAdapters(env: Env): Adapters {
-  const prod = env.NODE_ENV === "production";
+  // Демо-стенд — production-сборка с заглушками (APP_MODE=demo, см. lib/demo.ts).
+  const prod = env.NODE_ENV === "production" && env.APP_MODE !== "demo";
   return { payment: payment(env, prod), sms: sms(env, prod), fiscal: fiscal(env, prod), notify: notify(env), clock: systemClock };
 }

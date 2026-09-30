@@ -5,6 +5,7 @@ import { SiteHeader } from "./header";
 import { SiteFooter } from "./footer";
 import { app } from "@/lib/app";
 import { loadSettings } from "@/lib/usecases/settings";
+import { isDemo, DEMO_CODE } from "@/lib/demo";
 
 export async function SiteFrame({ children }: { children: React.ReactNode }) {
   const { clinic } = appConfig(process.env, { strict: false });
@@ -15,6 +16,11 @@ export async function SiteFrame({ children }: { children: React.ReactNode }) {
     <div style={{ minHeight: "100vh", background: "var(--color-bg)", display: "flex", justifyContent: "center" }}>
       <div style={{ width: "100%", maxWidth: 1280, background: "var(--color-bg)", minHeight: "100vh", display: "flex", flexDirection: "column" }}>
         <SiteHeader phone={clinic.phone} initial={initial} />
+        {isDemo() && (
+          <div role="note" style={{ margin: "12px 24px 0", padding: "12px 20px", borderRadius: 20, background: "var(--color-surface)", color: "var(--color-neutral-800)", fontSize: 14, display: "flex", gap: "4px 12px", flexWrap: "wrap" }}>
+            <b>Демо-стенд.</b><span>Оплата, СМС и чеки ненастоящие, код из СМС — {DEMO_CODE}. Не вводите реальные данные.</span>
+          </div>
+        )}
         {paused && (
           <div role="status" style={{ margin: "12px 24px 0", padding: "14px 20px", borderRadius: 20, background: "var(--color-accent-100)", color: "var(--color-accent-800)", display: "flex", gap: "4px 16px", flexWrap: "wrap", alignItems: "baseline" }}>
             <span style={{ fontWeight: 800 }}>Онлайн-запись временно недоступна</span>

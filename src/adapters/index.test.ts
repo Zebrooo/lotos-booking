@@ -72,4 +72,9 @@ describe("loadAdapters", () => {
     expect(loadAdapters(demo).fiscal.name).toBe("log");
     expect(() => loadAdapters({ ...demo, ALLOW_DEMO_PAYMENTS: "0" })).toThrow(/ALLOW_DEMO_PAYMENTS/);
   });
+  it("демо-стенд: production-сборка с заглушками только при явном APP_MODE=demo", () => {
+    const a = loadAdapters({ NODE_ENV: "production", APP_MODE: "demo" });
+    expect([a.payment.name, a.sms.name, a.fiscal.name]).toEqual(["fake", "log", "log"]);
+    expect(() => loadAdapters({ NODE_ENV: "production", APP_MODE: "live" })).toThrow(/PAYMENT_PROVIDER=fake/);
+  });
 });

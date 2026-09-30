@@ -4,6 +4,7 @@ import { codeStep } from "@/lib/usecases/code-step";
 import { Stepper, Main } from "@/components/site/stepper";
 import { CodeForm } from "@/components/booking/code-form";
 import { confirmCodeAction, resendCodeAction, changeNumberAction } from "./actions";
+import { isDemo, DEMO_CODE } from "@/lib/demo";
 
 export default async function CodePage(props: PageProps<"/zapis/[token]/kod">) {
   const { token } = await props.params;
@@ -17,7 +18,7 @@ export default async function CodePage(props: PageProps<"/zapis/[token]/kod">) {
       <Main>
         <section style={{ maxWidth: 560, display: "flex", flexDirection: "column", gap: 24 }}>
           <CodeForm phone={step.phoneMasked} cta={step.payMode === "online" ? "Перейти к оплате" : "Забронировать"}
-            resendAt={step.resendAt.toISOString()} devHint={adapters.sms.name === "log"} call={adapters.sms.name === "ucaller"}
+            resendAt={step.resendAt.toISOString()} devHint={adapters.sms.name === "log"} call={adapters.sms.name === "ucaller"} demoCode={isDemo() ? DEMO_CODE : null}
             confirm={confirmCodeAction.bind(null, token)} resend={resendCodeAction.bind(null, token)} changeNumber={changeNumberAction.bind(null, token)} />
         </section>
       </Main>
