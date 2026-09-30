@@ -45,6 +45,16 @@ export function moneyShort(m: MoneyState, prepay: number): string {
   return m === "moved" ? "Перенесён" : m === "refund_pending" ? "Возврат инициирован" : m === "refunded" ? "Возвращён" : m === "none" ? "—" : rub(prepay);
 }
 
+const RECEIPT_KIND = { advance: "аванс", settle: "зачёт", refund: "возврат" } as const;
+/** «аванс — пробит, ФД 133», «возврат — касса регистратуры», «аванс — ошибка кассы: …» */
+function receiptText(r: CrmBooking["receipts"][number]): string {
+  const what = RECEIPT_KIND[r.kind];
+  if (r.issuer === "desk") return `${what} — касса регистратуры`;
+  if (r.status === "failed") return `${what} — ошибка кассы${r.error ? `: ${r.error}` : ""}`;
+  if (r.status === "pending") return `${what} — в очереди онлайн-кассы`;
+  return r.fd ? `${what} — пробит, ФД ${r.fd}` : `${what} — принят онлайн-кассой`;
+}
+
 export type ActionKey = "cash" | "recon" | "arrived" | "done" | "noshow" | "move" | "cancel" | "refund_given";
 export type BookingVM = {
   id: number; dayIso: IsoDay; startMin: number; durMin: number; doctorId: number; status: CrmBooking["status"];
@@ -116,6 +126,7 @@ export function bookingVM(b: CrmBooking, now: Date): BookingVM {
       facts: [
         { k: "Врач", v: b.doctorShort }, { k: "Услуга", v: b.service }, { k: "Когда", v: `${dayl(b.day)}, ${time}` },
         { k: "Записал", v: b.recorder ?? "сам пациент" }, { k: "Напоминание", v: reminder },
+        ...(b.receipts.length ? [{ k: "Чеки", v: b.receipts.map(receiptText).join("; ") }] : []),
       ],
       ops: b.ops.map(o => ({ t: tstamp(o.at), op: o.op, detail: o.detail, amount: o.sign === "0" ? "0 ₽" : `${o.sign}${rub(o.amountKopecks)}` })),
       actions,

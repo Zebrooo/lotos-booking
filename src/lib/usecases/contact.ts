@@ -25,6 +25,11 @@ export async function queueSms(tx: Db, bookingId: number, template: SmsTemplate,
   await tx`insert into notifications (booking_id, channel, recipient, template, payload) values (${bookingId}, 'sms', ${c.phone}, ${template}, ${tx.json(payload)})`;
 }
 
+/** СМС без привязки к записи (справка готова, ребёнок добавлен) — текст готов сразу. */
+export async function queuePlainSms(tx: Db, phone: string, text: string): Promise<void> {
+  await tx`insert into notifications (booking_id, channel, recipient, template, payload) values (null, 'sms', ${phone}, 'plain', ${tx.json({ text })})`;
+}
+
 /**
  * Чек по строке журнала. «online» — в очередь облачной кассы (безналичные без
  * пациента у стойки); «desk» — касса регистратуры уже пробила его при расчёте,

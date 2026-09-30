@@ -11,11 +11,14 @@ const kicker: React.CSSProperties = { fontSize: 11, letterSpacing: "0.08em", tex
 export type Role = "admin" | "senior" | "doctor";
 const ROLE_LABEL: Record<Role, string> = { admin: "администратор", senior: "старший смены", doctor: "врач" };
 
-export function Sidebar(props: { role: Role; name: string; reconBadge: number }) {
+export function Sidebar(props: { role: Role; name: string; reconBadge: number; requestsBadge: number }) {
   const path = usePathname();
+  // Пункты до «Печати» — из макета и «Цены»; «Заявки», «Сотрудники», «Настройки» — вне макета, ниже.
   const items: [string, string, number][] = props.role === "doctor"
     ? [["/crm/moy-priem", "Мой приём", 0]]
-    : [["/crm/raspisanie", "Расписание", 0], ["/crm/zapisi", "Записи", 0], ["/crm/sverka", "Сверка оплат", props.reconBadge], ["/crm/tseny", "Цены", 0], ["/crm/pechat", "Печать на завтра", 0]];
+    : [["/crm/raspisanie", "Расписание", 0], ["/crm/zapisi", "Записи", 0], ["/crm/sverka", "Сверка оплат", props.reconBadge], ["/crm/tseny", "Цены", 0], ["/crm/pechat", "Печать на завтра", 0],
+      ["/crm/zayavki", "Заявки", props.requestsBadge],
+      ...(props.role === "senior" ? [["/crm/sotrudniki", "Сотрудники", 0], ["/crm/nastroyki", "Настройки", 0]] as [string, string, number][] : [])];
   return (
     <aside className="no-print" style={{ borderRight: "1px solid var(--color-divider)", display: "flex", flexDirection: "column", position: "sticky", top: 0, height: "100vh" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: 16, borderBottom: "1px solid var(--color-divider)" }}>
@@ -37,6 +40,7 @@ export function Sidebar(props: { role: Role; name: string; reconBadge: number })
         <span style={kicker}>Смена</span>
         <div style={{ display: "flex", flexDirection: "column", border: "1px solid var(--color-divider)", borderRadius: 16, overflow: "hidden" }}>
           <span style={{ fontSize: 13, padding: "7px 10px", borderBottom: "1px solid var(--color-divider)", background: tx, color: bgc }}>{props.name}</span>
+          <Link href="/crm/parol" className="plain-link" style={{ fontSize: 13, letterSpacing: "normal", padding: "7px 10px", borderBottom: "1px solid var(--color-divider)", color: path === "/crm/parol" ? acc : tx, textDecoration: "none" }}>Сменить пароль</Link>
           <form action={logoutStaffAction} style={{ display: "flex" }}>
             <button type="submit" style={{ borderRadius: 0, font: "inherit", fontSize: 13, border: 0, textAlign: "left", padding: "7px 10px", cursor: "pointer", background: "transparent", color: tx, flex: 1 }}>Выйти</button>
           </form>

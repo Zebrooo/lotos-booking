@@ -69,7 +69,7 @@ export type Outbox = { notifier: Notifier; sms: SmsSender };
 export async function sendQueuedNotifications(sql: Sql, out: Outbox, mail: MailSettings, clock: Clock, limit = 20): Promise<number> {
   const settings = await loadSettings(sql);
   const rows = await sql<{
-    id: number; channel: "sms" | "email"; recipient: string; template: string; payload: { reason?: string; method?: string }; attempts: number;
+    id: number; channel: "sms" | "email"; recipient: string; template: string; payload: { reason?: string; method?: string; text?: string }; attempts: number;
     token: string | null; status: string | null; service: { title: string; prepayKopecks: number; prepNote?: string | null } | null; startsAt: Date | null;
     holdUntil: Date | null; payDeadline: Date | null; doctorTitle: string | null; doctorKind: string | null; prepNote: string | null;
   }[]>`
@@ -82,6 +82,12 @@ export async function sendQueuedNotifications(sql: Sql, out: Outbox, mail: MailS
     where n.status = 'queued' order by n.id limit ${limit}`;
   for (const n of rows) {
     const attempts = n.attempts + 1;
+    if (n.template === "plain" && n.channel === "sms" && n.payload.text) {
+      const res = await out.sms.send(n.recipient, n.payload.text);
+      if (res.ok) await sql`update notifications set status = 'sent', sent_at = now(), attempts = ${attempts}, last_error = null where id = ${n.id}`;
+      else await sql`update notifications set status = ${nextStatus(attempts, "queued")}, attempts = ${attempts}, last_error = ${res.error} where id = ${n.id}`;
+      continue;
+    }
     const known = n.channel === "sms" ? isSmsTemplate(n.template) : isEmailTemplate(n.template);
     if (!known || !n.token || !n.service || !n.startsAt) {
       await sql`update notifications set status = 'failed', attempts = ${attempts}, last_error = 'нет записи или неизвестный шаблон' where id = ${n.id}`;
