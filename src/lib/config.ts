@@ -13,7 +13,7 @@ const REQUIRED = ["SITE_URL", "CLINIC_ADDRESS", "CLINIC_PHONE", "CLINIC_LEGAL_NA
  * страниц, которую Next частично строит ещё при сборке, без боевого окружения.
  */
 export function appConfig(env: Record<string, string | undefined>, opts: { strict?: boolean } = {}): AppConfig {
-  if (opts.strict !== false && env.NODE_ENV === "production") {
+  if (opts.strict !== false && env.NODE_ENV === "production" && env.APP_MODE !== "demo") {
     const missing = REQUIRED.filter(k => !env[k]);
     if (missing.length) throw new Error(`Не заданы ${missing.join(", ")}`);
   }

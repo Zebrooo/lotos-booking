@@ -50,4 +50,9 @@ describe("loadAdapters", () => {
     expect(() => loadAdapters({ ...PROD, YOOKASSA_SECRET_KEY: "test_abc" })).toThrow(/тестовый ключ/);
     expect(() => loadAdapters({ ...PROD, SMSRU_TEST: "1" })).toThrow(/SMSRU_TEST/);
   });
+  it("демо-стенд: production-сборка с заглушками только при явном APP_MODE=demo", () => {
+    const a = loadAdapters({ NODE_ENV: "production", APP_MODE: "demo" });
+    expect([a.payment.name, a.sms.name, a.fiscal.name]).toEqual(["fake", "log", "log"]);
+    expect(() => loadAdapters({ NODE_ENV: "production", APP_MODE: "live" })).toThrow(/PAYMENT_PROVIDER=fake/);
+  });
 });

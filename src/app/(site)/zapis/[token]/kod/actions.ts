@@ -7,10 +7,11 @@ import { abandonHold, codeStep } from "@/lib/usecases/code-step";
 import { setSessionCookie } from "@/lib/cabinet/cookie";
 import { savePrefill } from "@/lib/prefill";
 import { TOKEN_RE } from "@/lib/params";
+import { codeDeps } from "@/lib/demo";
 
 const deps = () => {
   const { sql, adapters, config } = app();
-  return { sql, adapters, config, start: { sms: adapters.sms, clock: adapters.clock, pepper: process.env.SMS_CODE_PEPPER || "dev-pepper", siteUrl: config.siteUrl } };
+  return { sql, adapters, config, start: { ...codeDeps(adapters), siteUrl: config.siteUrl } };
 };
 
 export async function confirmCodeAction(token: string, code: string): Promise<{ error: string }> {
