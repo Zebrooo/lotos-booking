@@ -40,8 +40,10 @@ docker compose --env-file .env up -d --build
 # Демо-данные: при первом запуске наполняем, дальше — раз в сутки пересоздаём.
 if grep -q '^APP_MODE=demo' .env; then
   docker compose --env-file .env run --rm migrate node scripts/seed-demo-v2.ts
-  # 23:00 UTC = 04:00 по Челябинску (часы сервера — в UTC).
-  ( crontab -l 2>/dev/null | grep -v 'lotos demo-reset' ; echo "0 23 * * * cd /opt/lotos/deploy && docker compose --env-file .env run --rm migrate node scripts/demo-reset.ts >> /opt/lotos/demo-reset.log 2>&1 # lotos demo-reset" ) | crontab -
+  # 23:00 UTC = 04:00 по Челябинску (часы сервера — в UTC). Пустой crontab — не ошибка.
+  CRON_LINE="0 23 * * * cd /opt/lotos/deploy && docker compose --env-file .env run --rm migrate node scripts/demo-reset.ts >> /opt/lotos/demo-reset.log 2>&1 # lotos demo-reset"
+  EXISTING=$(crontab -l 2>/dev/null | grep -v 'lotos demo-reset' || true)
+  printf '%s\n%s\n' "$EXISTING" "$CRON_LINE" | sed '/^$/d' | crontab -
 fi
 docker compose --env-file .env ps
 grep '^SITE_URL=' .env
