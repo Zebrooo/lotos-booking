@@ -17,6 +17,8 @@ import nodemailer from "nodemailer";
 import { systemClock } from "./clock-system";
 import { logSms } from "./sms-log";
 import { createSmsRuSender } from "./sms-smsru";
+import { guardDemoSms } from "./sms-demo-guard";
+import { parsePhoneList } from "@/lib/phone-allowlist";
 
 export type Adapters = { payment: PaymentProvider; fiscal: Fiscalizer; notify: Notifier; sms: SmsSender; clock: Clock };
 type Env = Record<string, string | undefined>;
@@ -52,7 +54,9 @@ function sms(env: Env, prod: boolean): SmsSender {
     need(env, ["SMSRU_API_ID"], "SMS_PROVIDER=smsru");
     const test = env.SMSRU_TEST === "1";
     if (prod && test) throw new Error("SMSRU_TEST=1 запрещён в production: СМС не доходили бы до пациентов");
-    return createSmsRuSender({ apiId: env.SMSRU_API_ID!, from: env.SMSRU_FROM || undefined, test });
+    const real = createSmsRuSender({ apiId: env.SMSRU_API_ID!, from: env.SMSRU_FROM || undefined, test });
+    // Демо-стенд: настоящие СМС — только номерам тестировщиков (в демо-данных чужие номера).
+    return env.APP_MODE === "demo" ? guardDemoSms(real, logSms, parsePhoneList(env.DEMO_SMS_ALLOWLIST)) : real;
   }
   throw new Error(`Неизвестный SMS_PROVIDER: ${name}`);
 }

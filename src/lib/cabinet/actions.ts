@@ -7,7 +7,7 @@ import { phoneE164 } from "@/lib/forms/booking-v2";
 import { issueCode, verifyCode } from "@/lib/usecases/sms-codes";
 import { startPatientSession } from "./session";
 
-type Deps = { sms: SmsSender; clock: Clock; pepper: string; genCode?: () => string };
+type Deps = { sms: SmsSender; clock: Clock; pepper: string; genCode?: (phone: string) => string };
 
 /** Номер известен, если на него записан пациент или с него записывали. */
 async function knownPhone(sql: Db, phone: string): Promise<boolean> {
