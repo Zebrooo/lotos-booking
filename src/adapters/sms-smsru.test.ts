@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSmsruSms } from "./sms-smsru";
+import { createSmsruSms, smsRuBalance } from "./sms-smsru";
 
 const options = { apiId: "secret", sender: "LOTOS_EMAN" };
 
@@ -41,5 +41,14 @@ describe("SMS.ru", () => {
     expect(await network.send("+79001234567", "Код")).toEqual({ ok: false, error: "SMS.ru: сетевая ошибка или некорректный ответ" });
     const invalid = createSmsruSms({ ...options, fetchImpl: async () => new Response("not json", { status: 200 }) });
     expect(await invalid.send("+79001234567", "Код")).toEqual({ ok: false, error: "SMS.ru: сетевая ошибка или некорректный ответ" });
+  });
+
+  it("остаток на счёте: POST /my/balance без секрета в URL; ошибка — исключение", async () => {
+    let request: { url: string; init?: RequestInit } | undefined;
+    const ok = await smsRuBalance({ apiId: "secret", fetchImpl: async (url, init) => { request = { url: String(url), init }; return new Response(JSON.stringify({ status: "OK", status_code: 100, balance: "12.5" })); } });
+    expect(ok).toBe(12.5);
+    expect(request!.url).toBe("https://sms.ru/my/balance");
+    expect(Object.fromEntries(new URLSearchParams(String(request!.init?.body)))).toEqual({ api_id: "secret", json: "1" });
+    await expect(smsRuBalance({ apiId: "x", fetchImpl: async () => new Response(JSON.stringify({ status: "ERROR", status_code: 200 })) })).rejects.toThrow(/неверный API-ключ/);
   });
 });

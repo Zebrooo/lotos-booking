@@ -86,3 +86,19 @@ export function createSmsruSms(options: SmsruOptions): SmsSender {
     },
   };
 }
+
+/** Остаток на счёте SMS.ru, ₽. */
+
+/** Остаток на счёте, ₽: POST https://sms.ru/my/balance — api_id, json=1. Ошибка — исключение с кодом. */
+export async function smsRuBalance(o: { apiId: string; fetchImpl?: typeof fetch; timeoutMs?: number }): Promise<number> {
+  const response = await (o.fetchImpl ?? fetch)("https://sms.ru/my/balance", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    body: new URLSearchParams({ api_id: o.apiId, json: "1" }),
+    signal: AbortSignal.timeout(o.timeoutMs ?? 10_000),
+  });
+  const body = (await response.json().catch(() => null)) as { status?: string; status_code?: number; balance?: number | string } | null;
+  const balance = Number(body?.balance);
+  if (body?.status !== "OK" || !Number.isFinite(balance)) throw new Error(`${errorText(body?.status_code ?? undefined)} (остаток неизвестен, HTTP ${response.status})`);
+  return balance;
+}

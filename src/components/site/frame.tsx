@@ -18,7 +18,7 @@ export async function SiteFrame({ children }: { children: React.ReactNode }) {
         <SiteHeader phone={clinic.phone} initial={initial} />
         {isDemo() && (
           <div role="note" style={{ margin: "12px 24px 0", padding: "12px 20px", borderRadius: 20, background: "var(--color-surface)", color: "var(--color-neutral-800)", fontSize: 14, display: "flex", gap: "4px 12px", flexWrap: "wrap" }}>
-            <b>Демо-стенд.</b><span>Оплата и чеки ненастоящие, СМС приходят только тестировщикам — остальным подходит код {DEMO_CODE}. Не вводите реальные данные.</span>
+            <b>Демо-стенд.</b><span>Оплата и чеки ненастоящие, данные стираются каждую ночь. Код приходит СМС на ваш номер, у демо-пациентов — {DEMO_CODE}. ФИО и даты рождения вводите вымышленные.</span>
           </div>
         )}
         {paused && (

@@ -4,7 +4,7 @@
 import { nanoid } from "nanoid";
 import type { Sql } from "@/lib/db/client";
 import type { Clock } from "@/ports/clock";
-import type { SmsSender } from "@/ports/sms";
+import type { SmsSender, CodeDelivery } from "@/ports/sms";
 import { localDay } from "@/domain/time";
 import { reserveDeadline, type ReserveSettings } from "@/domain/reserve";
 import { transition, type BookingStatus } from "@/domain/transitions";
@@ -15,7 +15,7 @@ import { issueCode, verifyCode } from "./sms-codes";
 import { loadSettings, type Settings } from "./settings";
 import { UsecaseError, type UsecaseErrorCode } from "./errors";
 
-export type StartDeps = { sms: SmsSender; clock: Clock; pepper: string; siteUrl: string; genCode?: (phone: string) => string };
+export type StartDeps = { sms: SmsSender; clock: Clock; pepper: string; siteUrl: string; deliver?: CodeDelivery };
 export type StartInput = {
   serviceId?: number; doctorId?: number; serviceIds?: number[]; startsAt: Date; who: Who; form: FormV2;
   consentPd: boolean; consentPrepay: boolean; payChoice: "online" | "reserve"; ip?: string; userAgent?: string;

@@ -77,8 +77,12 @@ describe("loadAdapters", () => {
     expect([a.payment.name, a.sms.name, a.fiscal.name]).toEqual(["fake", "log", "log"]);
     expect(() => loadAdapters({ NODE_ENV: "production", APP_MODE: "live" })).toThrow(/PAYMENT_PROVIDER=fake/);
   });
-  it("демо-стенд с SMS.ru: настоящий шлюз за списком тестировщиков", () => {
-    const a = loadAdapters({ NODE_ENV: "production", APP_MODE: "demo", SMS_PROVIDER: "smsru", SMSRU_API_ID: "KEY", DEMO_SMS_ALLOWLIST: "+7 900 123-45-67" });
+  it("демо-стенд: коды доставляет адаптер — 2604 в лог, с SMS.ru — по правилам демо", () => {
+    expect(loadAdapters({ NODE_ENV: "production", APP_MODE: "demo" }).deliverCode).toBeTypeOf("function");
+    const a = loadAdapters({ NODE_ENV: "production", APP_MODE: "demo", SMS_PROVIDER: "smsru", SMSRU_API_ID: "KEY", SMSRU_SENDER: "LOTOS_EMAN" });
     expect(a.sms.name).toBe("smsru-demo");
+    expect(a.deliverCode).toBeTypeOf("function");
+    expect(loadAdapters(PROD).deliverCode).toBeUndefined();
+    expect(loadAdapters({ NODE_ENV: "development" }).deliverCode).toBeUndefined();
   });
 });

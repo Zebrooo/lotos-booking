@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
-import { testDb, truncateAll } from "./helpers";
+import { testDb, truncateAll, withCode } from "./helpers";
 import type { Sql } from "@/lib/db/client";
 import type { SmsSender } from "@/ports/sms";
 import { issueCode, verifyCode, CODE_TTL_MINUTES, RESEND_SECONDS } from "@/lib/usecases/sms-codes";
@@ -16,13 +16,13 @@ function capture(): SmsSender & { sent: { phone: string; text: string }[] } {
   const sent: { phone: string; text: string }[] = [];
   return { name: "capture", sent, send: async (p, text) => { sent.push({ phone: p, text }); return { ok: true, messageId: "1" }; } };
 }
-const deps = (sms: SmsSender, sec = 0) => ({ sms, clock: at(sec), genCode: () => "2604", pepper: "test" });
+const deps = (sms: SmsSender, sec = 0) => withCode({ sms, clock: at(sec), pepper: "test" });
 
 describe("коды СМС", () => {
   it("код уходит в СМС, в базе только хеш; верный код подтверждает один раз", async () => {
     const sms = capture();
     const r = await issueCode(sql, deps(sms), { phone, purpose: "login", text: code => `Лотос: код ${code}` });
-    expect(r).toEqual({ ok: true, resendAt: new Date(t0.getTime() + RESEND_SECONDS * 1000) });
+    expect(r).toEqual({ ok: true, resendAt: new Date(t0.getTime() + RESEND_SECONDS * 1000), via: "capture" });
     expect(sms.sent).toEqual([{ phone, text: "Лотос: код 2604" }]);
     const [row] = await sql<{ codeHash: string }[]>`select code_hash from sms_codes`;
     expect(row!.codeHash).not.toContain("2604");
