@@ -14,7 +14,7 @@ import { UsecaseError } from "@/lib/usecases/errors";
 import { savePrefill } from "@/lib/prefill";
 import { maskPhone } from "@/lib/forms/booking-v2";
 import { rub } from "@/lib/format";
-import { codeDeps } from "@/lib/demo";
+import { codeDeps, DEMO_CODE } from "@/lib/demo";
 
 const deps = () => {
   const { sql, adapters, config } = app();
@@ -26,10 +26,12 @@ async function requirePhone(): Promise<string> {
   return phone;
 }
 
-export async function requestLoginCodeAction(masked: string): Promise<{ ok: boolean; error: string | null }> {
-  const { sql, sms } = deps();
+/** demoCode — демо-стенд отправил код не СМС, а в лог: подсказываем его на экране. */
+export async function requestLoginCodeAction(masked: string): Promise<{ ok: boolean; error: string | null; demoCode: string | null }> {
+  const { sql, sms, adapters } = deps();
   const r = await requestLoginCode(sql, sms, String(masked).slice(0, 30));
-  return r.ok ? { ok: true, error: null } : { ok: false, error: r.error };
+  if (!r.ok) return { ok: false, error: r.error, demoCode: null };
+  return { ok: true, error: null, demoCode: adapters.deliverCode && r.via === "log" ? DEMO_CODE : null };
 }
 
 export async function loginAction(masked: string, code: string): Promise<{ error: string }> {

@@ -39,7 +39,7 @@ export function CodeForm(props: {
       <span style={{ fontSize: 12, color: err ? "var(--color-danger)" : "var(--color-neutral-700)" }}>
         {err ?? (left > 0 ? `Отправить повторно через 0:${String(left).padStart(2, "0")}` : "")}
         {!err && left === 0 && <button type="button" onClick={resend} disabled={pending} className="btn-ghost" style={{ font: "inherit", fontSize: 12, border: 0, background: "transparent", color: "var(--color-accent)", cursor: "pointer", padding: 0 }}>Отправить код ещё раз</button>}
-        {!err && (props.demoCode ? ` · демо-стенд: СМС приходят только тестировщикам, остальным подходит код ${props.demoCode}` : props.devHint && " · код — в логе сервера (СМС-заглушка)")}
+        {!err && (props.demoCode ? ` · демо-стенд: СМС на этот номер не отправляем, подойдёт код ${props.demoCode}` : props.devHint && " · код — в логе сервера (СМС-заглушка)")}
       </span>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button className="btn btn-primary" onClick={check} disabled={pending || code.length !== 4} style={{ padding: "14px 16px", fontSize: 15, minWidth: 240, justifyContent: "space-between" }}>{props.cta}<span>→</span></button>

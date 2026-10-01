@@ -1,7 +1,16 @@
 // tests/db/helpers.ts
 import { createDb, type Sql } from "@/lib/db/client";
+import type { SmsSender } from "@/ports/sms";
 export const TEST_URL = process.env.TEST_DATABASE_URL ?? "postgres://lotos:lotos@127.0.0.1:55432/lotos_test";
 export function testDb(): Sql { return createDb(TEST_URL, 4); }
+
+/** Зависимости кодов СМС с известным кодом (по умолчанию 2604) через шлюз из deps. */
+export function withCode<D extends { sms: SmsSender }>(d: D, code = "2604") {
+  return { ...d, deliver: async (phone: string, text: (c: string) => string) => {
+    const r = await d.sms.send(phone, text(code));
+    return r.ok ? { ok: true as const, code, via: d.sms.name } : r;
+  } };
+}
 
 export async function truncateAll(sql: Sql): Promise<void> {
   await sql`truncate audit, notifications, receipts, refunds, ledger, payments, booking_consents,

@@ -7,7 +7,7 @@ import { cabinetData } from "@/lib/cabinet/data";
 import { cabinetViewModel } from "@/lib/cabinet/view-model";
 import { CabinetLogin } from "@/components/cabinet/login";
 import { Cabinet } from "@/components/cabinet/cabinet";
-import { isDemo, DEMO_CODE } from "@/lib/demo";
+import { isDemo } from "@/lib/demo";
 
 export const metadata: Metadata = { title: "Личный кабинет · Лотос" };
 
@@ -19,7 +19,7 @@ export default async function CabinetPage() {
     <Main>
       {data
         ? <Cabinet vm={cabinetViewModel(data, adapters.clock.now(), { address: config.clinic.address })} ownerId={data.owner.id} />
-        : <section style={{ display: "flex", flexDirection: "column", gap: 24 }}><CabinetLogin demoCode={isDemo() ? DEMO_CODE : null} /></section>}
+        : <section style={{ display: "flex", flexDirection: "column", gap: 24 }}><CabinetLogin demo={isDemo()} /></section>}
     </Main>
   );
 }

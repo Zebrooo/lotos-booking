@@ -2,6 +2,7 @@
 // POST https://sms.ru/sms/send — api_id, to (цифры без «+»), msg, json=1,
 // from (одобренное имя отправителя), test=1 — имитация без списания денег.
 // Ответ: общий статус и статус по каждому номеру; 100 — принято в очередь.
+// Остаток на счёте: POST https://sms.ru/my/balance — api_id, json=1.
 import type { SmsSender, SmsResult } from "@/ports/sms";
 
 export type SmsRuOptions = { apiId: string; from?: string; test?: boolean; fetch?: typeof fetch };
@@ -30,4 +31,16 @@ export function createSmsRuSender(o: SmsRuOptions): SmsSender {
       }
     },
   };
+}
+
+/** Остаток на счёте SMS.ru, ₽. */
+export async function smsRuBalance(o: Pick<SmsRuOptions, "apiId" | "fetch">): Promise<number> {
+  const res = await (o.fetch ?? fetch)("https://sms.ru/my/balance", {
+    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ api_id: o.apiId, json: "1" }).toString(),
+  });
+  const body = (await res.json().catch(() => null)) as { status?: string; status_code?: number; status_text?: string; balance?: number | string } | null;
+  const balance = Number(body?.balance);
+  if (body?.status !== "OK" || !Number.isFinite(balance)) throw new Error(`SMS.ru ${body?.status_code ?? res.status}: ${body?.status_text ?? "остаток неизвестен"}`);
+  return balance;
 }

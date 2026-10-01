@@ -6,11 +6,13 @@ import { requestLoginCodeAction, loginAction } from "@/app/(site)/kabinet/action
 
 const kicker: React.CSSProperties = { fontSize: 12, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--color-neutral-700)" };
 
-export function CabinetLogin({ demoCode }: { demoCode?: string | null } = {}) {
+export function CabinetLogin({ demo = false }: { demo?: boolean } = {}) {
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [stage, setStage] = useState<"phone" | "code">("phone");
   const [err, setErr] = useState("");
+  // Демо-стенд отправил код в лог, а не СМС: подсказываем его.
+  const [demoCode, setDemoCode] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const phoneRef = useRef<HTMLInputElement>(null);
   // Назад к номеру: код сбрасывается, поле телефона — в фокусе.
@@ -22,7 +24,7 @@ export function CabinetLogin({ demoCode }: { demoCode?: string | null } = {}) {
       if (phone.replace(/\D/g, "").length < 11) { setErr("Введите номер полностью: +7 и 10 цифр"); return; }
       start(async () => {
         const r = await requestLoginCodeAction(phone);
-        if (r.ok) { setStage("code"); setErr(""); } else setErr(r.error ?? "Не удалось отправить код");
+        if (r.ok) { setStage("code"); setErr(""); setDemoCode(r.demoCode); } else setErr(r.error ?? "Не удалось отправить код");
       });
       return;
     }
@@ -34,8 +36,8 @@ export function CabinetLogin({ demoCode }: { demoCode?: string | null } = {}) {
   };
 
   const hint = err || (stage === "code"
-    ? (demoCode ? `Демо-стенд: СМС приходят только тестировщикам, остальным подходит код ${demoCode}. Кабинет с данными — у номера +7 900 123-45-67.` : `Отправили код на ${phone}. Не пришёл — проверьте номер: нужен тот, что вы оставляли при записи.`)
-    : "Код придёт в СМС в течение минуты");
+    ? (demoCode ? `Демо-стенд: СМС на этот номер не отправляем, подойдёт код ${demoCode}.` : `Отправили код на ${phone}. Не пришёл — проверьте номер: нужен тот, что вы оставляли при записи.`)
+    : demo ? "Демо-стенд: кабинет с данными — у номера +7 900 123-45-67, код 2604." : "Код придёт в СМС в течение минуты");
   return (
     <form onSubmit={e => { e.preventDefault(); next(); }} style={{ width: "100%", maxWidth: 460, margin: "8px auto 0", background: "var(--color-surface)", borderRadius: 32, padding: 32, display: "flex", flexDirection: "column", gap: 16, boxSizing: "border-box" }}>
       <span style={kicker}>Личный кабинет</span>

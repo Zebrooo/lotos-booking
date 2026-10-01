@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
-import { testDb, truncateAll } from "./helpers";
+import { testDb, truncateAll, withCode } from "./helpers";
 import type { Sql } from "@/lib/db/client";
 import type { SmsSender } from "@/ports/sms";
 import { seedDemoV2 } from "../../scripts/seed-demo-v2.ts";
@@ -19,7 +19,7 @@ function capture(): SmsSender & { sent: string[] } {
   const sent: string[] = [];
   return { name: "c", sent, send: async (p, t) => { sent.push(`${p}: ${t}`); return { ok: true, messageId: "1" }; } };
 }
-const deps = (sms: SmsSender) => ({ sms, clock, pepper: "t", genCode: () => "2604" });
+const deps = (sms: SmsSender) => withCode({ sms, clock, pepper: "t" });
 
 describe("вход в кабинет", () => {
   it("код уходит только на известный номер; ответ одинаковый; верный код открывает сессию", async () => {
@@ -27,7 +27,7 @@ describe("вход в кабинет", () => {
     const sms = capture();
     expect(await requestLoginCode(sql, deps(sms), "+7 999 000-00-00")).toEqual({ ok: true });
     expect(sms.sent).toEqual([]);
-    expect(await requestLoginCode(sql, deps(sms), "+7 900 123-45-67")).toEqual({ ok: true });
+    expect(await requestLoginCode(sql, deps(sms), "+7 900 123-45-67")).toEqual({ ok: true, via: sms.name });
     expect(sms.sent).toEqual([`${phone}: Лотос: код для входа в личный кабинет — 2604. Никому его не сообщайте.`]);
     expect(await loginWithCode(sql, deps(sms), "+7 900 123-45-67", "0000")).toEqual({ ok: false, error: "Неверный код. Проверьте цифры из СМС" });
     const ok = await loginWithCode(sql, deps(sms), "+7 900 123-45-67", "2604");

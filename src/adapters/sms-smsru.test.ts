@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createSmsRuSender } from "./sms-smsru";
+import { createSmsRuSender, smsRuBalance } from "./sms-smsru";
 
 function fakeFetch(reply: { status?: number; body: unknown }) {
   const calls: { url: string; method: string; body: URLSearchParams }[] = [];
@@ -34,5 +34,14 @@ describe("SMS.ru", () => {
     expect(await createSmsRuSender({ apiId: "KEY", fetch: all.f }).send("+79001234567", "x")).toEqual({ ok: false, error: "SMS.ru 201: Недостаточно средств" });
     const down = fakeFetch({ status: 502, body: "bad gateway" });
     expect(await createSmsRuSender({ apiId: "KEY", fetch: down.f }).send("+79001234567", "x")).toMatchObject({ ok: false });
+  });
+
+  it("остаток на счёте: POST /my/balance; ошибка — исключение с кодом", async () => {
+    const ok = fakeFetch({ body: { status: "OK", status_code: 100, balance: "12.5" } });
+    expect(await smsRuBalance({ apiId: "KEY", fetch: ok.f })).toBe(12.5);
+    expect(ok.calls[0]!.url).toBe("https://sms.ru/my/balance");
+    expect(Object.fromEntries(ok.calls[0]!.body)).toEqual({ api_id: "KEY", json: "1" });
+    const bad = fakeFetch({ body: { status: "ERROR", status_code: 200, status_text: "Неправильный api_id" } });
+    await expect(smsRuBalance({ apiId: "X", fetch: bad.f })).rejects.toThrow(/200: Неправильный api_id/);
   });
 });

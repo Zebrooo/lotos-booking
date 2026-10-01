@@ -9,6 +9,8 @@ import { RESEND_SECONDS } from "./sms-codes";
 export type CodeStep = {
   token: string; status: BookingStatus; payMode: "online" | "reserve"; verified: boolean; holdUntil: Date | null;
   phoneMasked: string; resendAt: Date; doctorId: number; serviceId: number; startsAt: Date;
+  /** Каким шлюзом ушёл последний код («log» — СМС не отправлялось). */
+  codeVia: string | null;
   prefill: { who: Who; payChoice: "online" | "reserve"; form: { fio: string; dob: string; phone: string; repFio: string; phone2: string } };
 };
 
@@ -25,12 +27,12 @@ export async function codeStep(sql: Sql, clock: Clock, token: string): Promise<C
     from bookings b join patients p on p.id = b.patient_id where b.token = ${token}`;
   if (!b) return null;
   const contact = b.bookerPhone ?? b.patientPhone;
-  const [last] = await sql<{ createdAt: Date }[]>`select created_at from sms_codes where booking_id = ${b.id} order by created_at desc limit 1`;
+  const [last] = await sql<{ createdAt: Date; sentVia: string | null }[]>`select created_at, sent_via from sms_codes where booking_id = ${b.id} order by created_at desc limit 1`;
   const who: Who = b.bookerRelation === "child" ? "child" : b.bookerRelation === "relative" ? "other" : "self";
   return {
     token, status: b.status, payMode: b.payMode, verified: b.phoneVerifiedAt != null, holdUntil: b.holdUntil,
     phoneMasked: maskPhone(contact), resendAt: new Date((last?.createdAt ?? clock.now()).getTime() + RESEND_SECONDS * 1000),
-    doctorId: b.resourceId, serviceId: b.serviceId, startsAt: b.startsAt,
+    doctorId: b.resourceId, serviceId: b.serviceId, startsAt: b.startsAt, codeVia: last?.sentVia ?? null,
     prefill: { who, payChoice: b.payMode, form: {
       fio: b.fullName, dob: dobRu(b.birthDate), phone: maskPhone(contact),
       repFio: who === "child" ? b.bookerName ?? "" : "", phone2: who === "other" ? maskPhone(b.patientPhone) : "",

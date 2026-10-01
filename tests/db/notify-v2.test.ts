@@ -1,7 +1,7 @@
 // v2: уведомления — СМС на номер записавшего, чеки — на телефон, бронь
 // без оплаты снимается по сроку, напоминание — накануне около 12:00.
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
-import { testDb, truncateAll, seedClinic } from "./helpers";
+import { testDb, truncateAll, seedClinic, withCode } from "./helpers";
 import type { Sql } from "@/lib/db/client";
 import type { SmsSender } from "@/ports/sms";
 import { startBooking, confirmBookingCode } from "@/lib/usecases/start-booking";
@@ -32,7 +32,7 @@ const mail = { siteUrl: "https://zapis.example.ru", clinic: { name: "Лотос"
 
 async function verified(payChoice: "online" | "reserve", clock = at(T0)) {
   const s = await seedClinic(sql);
-  const deps = { sms: capture(), clock, pepper: "t", genCode: () => "2604", siteUrl: mail.siteUrl };
+  const deps = withCode({ sms: capture(), clock, pepper: "t", siteUrl: mail.siteUrl });
   const r = await startBooking(sql, deps, { serviceId: s.consultId, doctorId: s.doctorId, startsAt: START, who: "self", form: self, consentPd: true, consentPrepay: true, payChoice });
   if (!r.ok) throw new Error("не записались");
   await confirmBookingCode(sql, deps, { token: r.token, code: "2604" });
