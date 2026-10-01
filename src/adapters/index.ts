@@ -21,6 +21,8 @@ import { logSms } from "./sms-log";
 import { createSmscSms } from "./sms-smsc";
 import { createSmsruSms } from "./sms-smsru";
 import { createUcallerSms } from "./sms-ucaller";
+import { guardDemoSms } from "./sms-demo-guard";
+import { parsePhoneList } from "@/lib/phone-allowlist";
 
 export type Adapters = { payment: PaymentProvider; fiscal: Fiscalizer; notify: Notifier; sms: SmsSender; clock: Clock };
 type Env = Record<string, string | undefined>;
@@ -71,7 +73,9 @@ function loadSms(env: Env, name: string): SmsSender {
 function sms(env: Env, prod: boolean): SmsSender {
   const name = env.SMS_PROVIDER || "log";
   if (prod && name === "log") throw new Error("SMS_PROVIDER=log запрещён в production: коды уходили бы в лог, а не пациентам");
-  return loadSms(env, name);
+  const real = loadSms(env, name);
+  // Демо-стенд: настоящие СМС — только номерам тестировщиков (в демо-данных чужие номера).
+  return env.APP_MODE === "demo" && name !== "log" ? guardDemoSms(real, logSms, parsePhoneList(env.DEMO_SMS_ALLOWLIST)) : real;
 }
 
 function fiscal(env: Env, prod: boolean): Fiscalizer {

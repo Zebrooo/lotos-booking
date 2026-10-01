@@ -25,7 +25,7 @@ export type IssueResult =
 
 export async function issueCode(
   sql: Sql,
-  deps: { sms: SmsSender; clock: Clock; pepper: string; genCode?: () => string },
+  deps: { sms: SmsSender; clock: Clock; pepper: string; genCode?: (phone: string) => string },
   input: { phone: string; purpose: CodePurpose; bookingId?: number | null; text: (code: string) => string },
 ): Promise<IssueResult> {
   const now = deps.clock.now();
@@ -37,7 +37,7 @@ export async function issueCode(
     return { ok: false, reason: "cooldown", retryAt: new Date(last.createdAt.getTime() + RESEND_SECONDS * 1000) };
   }
   if (recent.length >= MAX_PER_HOUR) return { ok: false, reason: "too_many" };
-  const code = (deps.genCode ?? randomCode)();
+  const code = deps.genCode ? deps.genCode(input.phone) : randomCode();
   const sent = await deps.sms.send(input.phone, input.text(code));
   if (!sent.ok) {
     console.error(`[смс] ${deps.sms.name}: ${sent.error}`);

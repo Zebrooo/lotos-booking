@@ -15,7 +15,7 @@ import { issueCode, verifyCode } from "./sms-codes";
 import { loadSettings, type Settings } from "./settings";
 import { UsecaseError, type UsecaseErrorCode } from "./errors";
 
-export type StartDeps = { sms: SmsSender; clock: Clock; pepper: string; siteUrl: string; genCode?: () => string };
+export type StartDeps = { sms: SmsSender; clock: Clock; pepper: string; siteUrl: string; genCode?: (phone: string) => string };
 export type StartInput = {
   serviceId?: number; doctorId?: number; serviceIds?: number[]; startsAt: Date; who: Who; form: FormV2;
   consentPd: boolean; consentPrepay: boolean; payChoice: "online" | "reserve"; ip?: string; userAgent?: string;
