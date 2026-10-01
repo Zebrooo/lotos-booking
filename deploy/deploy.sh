@@ -28,6 +28,7 @@ if [ ! -f .env ]; then
   cat > .env <<ENV
 APP_MODE=demo
 DOMAIN=$DOMAIN
+PRIMARY_HOST=$DOMAIN
 SITE_URL=https://$DOMAIN
 POSTGRES_PASSWORD=$(rnd)
 SMS_CODE_PEPPER=$(rnd)

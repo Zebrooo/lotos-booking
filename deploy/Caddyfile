@@ -1,4 +1,6 @@
-# HTTPS с автоматическим сертификатом Let's Encrypt для {$DOMAIN}.
+# HTTPS с автоматическими сертификатами для всех адресов из {$DOMAIN}
+# (через запятую). Запросы на любой адрес, кроме {$PRIMARY_HOST}, перенаправляются
+# на основной — так www и временный адрес sslip.io ведут на домен клиники.
 {$DOMAIN} {
 	encode zstd gzip
 	header {
@@ -8,5 +10,7 @@
 		Referrer-Policy "strict-origin-when-cross-origin"
 		-Server
 	}
+	@alias not host {$PRIMARY_HOST}
+	redir @alias https://{$PRIMARY_HOST}{uri} permanent
 	reverse_proxy app:3000
 }
