@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { demoSms, MIN_BALANCE_RUB, type PhoneFacts } from "./sms-demo-guard";
 import { parsePhoneList } from "@/lib/phone-allowlist";
 import { DEMO_CODE } from "@/lib/demo";
@@ -21,6 +21,7 @@ function setup(o: { balance?: number; realOk?: boolean; allow?: string } = {}) {
 }
 
 describe("СМС на демо-стенде", () => {
+  beforeEach(() => { vi.spyOn(console, "info").mockImplementation(() => {}); vi.spyOn(console, "warn").mockImplementation(() => {}); });
   it("список номеров понимает любые записи номера", () => {
     expect([...parsePhoneList("+7 900 123-45-67, 89121234567; 9001112233 мусор")]).toEqual(["+79001234567", "+79121234567", "+79001112233"]);
     expect(parsePhoneList(undefined).size).toBe(0);
@@ -76,9 +77,9 @@ describe("СМС на демо-стенде", () => {
 
   it("шлюз отказал — код 2604 в лог, демо не встаёт, остаток перепроверим", async () => {
     const s = setup({ realOk: false });
-    vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(await s.deliverCode(MINE, c => `код ${c}`)).toEqual({ ok: true, code: DEMO_CODE, via: "log" });
     expect(s.log).toEqual([`${MINE}: код ${DEMO_CODE}`]);
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("+7999***33: шлюз не отправил (201 недостаточно средств)"));
     await s.deliverCode(MINE, c => c);
     expect(s.balance).toHaveBeenCalledTimes(2);
   });

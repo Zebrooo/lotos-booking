@@ -13,6 +13,8 @@ export function CabinetLogin({ demo = false }: { demo?: boolean } = {}) {
   const [err, setErr] = useState("");
   // Демо-стенд отправил код в лог, а не СМС: подсказываем его.
   const [demoCode, setDemoCode] = useState<string | null>(null);
+  // Демо-стенд: у номера нет записей, код не отправлен — остаёмся на номере и говорим почему.
+  const [note, setNote] = useState("");
   const [pending, start] = useTransition();
   const phoneRef = useRef<HTMLInputElement>(null);
   // Назад к номеру: код сбрасывается, поле телефона — в фокусе.
@@ -24,7 +26,10 @@ export function CabinetLogin({ demo = false }: { demo?: boolean } = {}) {
       if (phone.replace(/\D/g, "").length < 11) { setErr("Введите номер полностью: +7 и 10 цифр"); return; }
       start(async () => {
         const r = await requestLoginCodeAction(phone);
-        if (r.ok) { setStage("code"); setErr(""); setDemoCode(r.demoCode); } else setErr(r.error ?? "Не удалось отправить код");
+        if (!r.ok) { setErr(r.error ?? "Не удалось отправить код"); return; }
+        setErr("");
+        if (r.demoNote) { setNote(r.demoNote); return; }
+        setNote(""); setStage("code"); setDemoCode(r.demoCode);
       });
       return;
     }
@@ -37,7 +42,7 @@ export function CabinetLogin({ demo = false }: { demo?: boolean } = {}) {
 
   const hint = err || (stage === "code"
     ? (demoCode ? `Демо-стенд: СМС на этот номер не отправляем, подойдёт код ${demoCode}.` : `Отправили код на ${phone}. Не пришёл — проверьте номер: нужен тот, что вы оставляли при записи.`)
-    : demo ? "Демо-стенд: кабинет с данными — у номера +7 900 123-45-67, код 2604." : "Код придёт в СМС в течение минуты");
+    : note || (demo ? "Демо-стенд: кабинет с данными — у номера +7 900 123-45-67, код 2604." : "Код придёт в СМС в течение минуты"));
   return (
     <form onSubmit={e => { e.preventDefault(); next(); }} style={{ width: "100%", maxWidth: 460, margin: "8px auto 0", background: "var(--color-surface)", borderRadius: 32, padding: 32, display: "flex", flexDirection: "column", gap: 16, boxSizing: "border-box" }}>
       <span style={kicker}>Личный кабинет</span>
@@ -46,7 +51,7 @@ export function CabinetLogin({ demo = false }: { demo?: boolean } = {}) {
       <div className="field">
         <label htmlFor="cab-phone">Телефон</label>
         <input id="cab-phone" ref={phoneRef} className="input" type="tel" inputMode="numeric" autoComplete="tel" value={phone} placeholder="+7 900 000-00-00"
-          onChange={e => { setPhone(maskPhone(e.target.value)); setErr(""); if (stage === "code") { setStage("phone"); setCode(""); } }}
+          onChange={e => { setPhone(maskPhone(e.target.value)); setErr(""); setNote(""); if (stage === "code") { setStage("phone"); setCode(""); } }}
           style={{ minHeight: 52, fontSize: 18, background: "#fff", borderColor: err && stage === "phone" ? "var(--color-danger)" : "transparent" }} />
       </div>
       {stage === "code" && (

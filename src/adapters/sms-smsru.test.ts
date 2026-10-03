@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createSmsRuSender, smsRuBalance } from "./sms-smsru";
+import { createSmsRuSender, smsRuBalance, smsRuSenders } from "./sms-smsru";
 
 function fakeFetch(reply: { status?: number; body: unknown }) {
   const calls: { url: string; method: string; body: URLSearchParams }[] = [];
@@ -23,8 +23,8 @@ describe("SMS.ru", () => {
   it("тестовый режим не тратит деньги: test=1", async () => {
     const { f, calls } = fakeFetch({ body: { status: "OK", status_code: 100, sms: { "79001234567": { status: "OK", status_code: 100, sms_id: "t-1" } } } });
     await createSmsRuSender({ apiId: "KEY", test: true, fetch: f }).send("+79001234567", "x");
-    expect(calls[0]!.body.get("test")).toBe("1");
-    expect(calls[0]!.body.get("from")).toBeNull();
+    expect(calls.at(-1)!.body.get("test")).toBe("1");
+    expect(calls.at(-1)!.body.get("from")).toBeNull();
   });
 
   it("ошибка по номеру и ошибка запроса — текстом с кодом", async () => {
@@ -43,5 +43,33 @@ describe("SMS.ru", () => {
     expect(Object.fromEntries(ok.calls[0]!.body)).toEqual({ api_id: "KEY", json: "1" });
     const bad = fakeFetch({ body: { status: "ERROR", status_code: 200, status_text: "Неправильный api_id" } });
     await expect(smsRuBalance({ apiId: "X", fetch: bad.f })).rejects.toThrow(/200: Неправильный api_id/);
+  });
+
+  it("без SMSRU_FROM — первое одобренное имя с /my/senders; список спрашиваем не на каждое СМС", async () => {
+    const calls: string[] = [];
+    let senders: string[] = [];
+    let t = 0;
+    const f = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input), body = new URLSearchParams(String(init?.body ?? ""));
+      calls.push(url.endsWith("/my/senders") ? "senders" : `send from=${body.get("from")}`);
+      const reply = url.endsWith("/my/senders") ? { status: "OK", status_code: 100, senders }
+        : { status: "OK", status_code: 100, sms: { "79001234567": { status: "OK", status_code: 100, sms_id: "1" } } };
+      return new Response(JSON.stringify(reply));
+    }) as typeof fetch;
+    const sms = createSmsRuSender({ apiId: "KEY", fetch: f, now: () => t });
+    await sms.send("+79001234567", "x");
+    await sms.send("+79001234567", "x");
+    senders = ["CKZLotos"];
+    t += 600_001;
+    await sms.send("+79001234567", "x");
+    await sms.send("+79001234567", "x");
+    expect(calls).toEqual(["senders", "send from=null", "send from=null", "senders", "send from=CKZLotos", "send from=CKZLotos"]);
+    expect(await smsRuSenders({ apiId: "KEY", fetch: f })).toEqual(["CKZLotos"]);
+  });
+
+  it("заданное имя отправителя список не спрашивает", async () => {
+    const { f, calls } = fakeFetch({ body: { status: "OK", status_code: 100, sms: { "79001234567": { status: "OK", status_code: 100, sms_id: "1" } } } });
+    await createSmsRuSender({ apiId: "KEY", from: "Lotos", fetch: f }).send("+79001234567", "x");
+    expect(calls.map(c => c.url)).toEqual(["https://sms.ru/sms/send"]);
   });
 });
