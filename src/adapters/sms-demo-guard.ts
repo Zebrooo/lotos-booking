@@ -29,8 +29,20 @@ export const logDemoCode = (log: SmsSender): CodeDelivery => async (phone, text)
   return r.ok ? { ok: true, code: DEMO_CODE, via: log.name } : r;
 };
 
+const masked = (phone: string) => `${phone.slice(0, 5)}***${phone.slice(-2)}`;
+
 export function demoSms(o: DemoSmsOptions): { sms: SmsSender; deliverCode: CodeDelivery } {
   const now = o.now ?? Date.now;
+  // Каждая настоящая СМС — строкой в журнале: без неё не понять, ушло ли что-то.
+  const real: SmsSender = {
+    name: o.real.name,
+    async send(phone, text) {
+      const r = await o.real.send(phone, text);
+      if (r.ok) console.info(`[демо-СМС] ${masked(phone)}: отправлено, ${o.real.name} ${r.messageId}`);
+      else console.warn(`[демо-СМС] ${masked(phone)}: шлюз не отправил (${r.error})`);
+      return r;
+    },
+  };
   // Остаток спрашиваем не чаще раза в минуту; когда деньги есть — раз в пять минут.
   let funds: { ok: boolean; until: number } | null = null;
   async function funded(): Promise<boolean> {
@@ -44,8 +56,8 @@ export function demoSms(o: DemoSmsOptions): { sms: SmsSender; deliverCode: CodeD
   const sms: SmsSender = {
     name: `${o.real.name}-demo`,
     async send(phone, text) {
-      const real = (await funded()) && (o.allow.has(phone) || (await o.facts(phone)).proven);
-      return (real ? o.real : o.log).send(phone, text);
+      const toReal = (await funded()) && (o.allow.has(phone) || (await o.facts(phone)).proven);
+      return (toReal ? real : o.log).send(phone, text);
     },
   };
 
@@ -58,11 +70,12 @@ export function demoSms(o: DemoSmsOptions): { sms: SmsSender; deliverCode: CodeD
     // Настоящий код не совпадает с демо-кодом: иначе подошёл бы и чужому.
     let code = DEMO_CODE;
     while (code === DEMO_CODE) code = String(randomInt(0, 10_000)).padStart(4, "0");
-    const r = await o.real.send(phone, text(code));
+    const r = await real.send(phone, text(code));
     if (r.ok) return { ok: true, code, via: o.real.name };
-    // Шлюз отказал (кончились деньги, номер не принят): демо не должно вставать.
+    // Шлюз отказал (нет одобренного имени отправителя, кончились деньги, номер
+    // не принят): демо не должно вставать.
     funds = null;
-    console.warn(`[демо-СМС] шлюз не отправил код (${r.error}) — код ${DEMO_CODE} в лог`);
+    console.warn(`[демо-СМС] ${masked(phone)}: код ${DEMO_CODE} — в лог`);
     return viaLog(phone, text);
   };
 
