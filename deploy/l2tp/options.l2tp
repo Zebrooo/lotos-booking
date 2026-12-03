@@ -1,0 +1,14 @@
+ipcp-accept-local
+ipcp-accept-remote
+refuse-eap
+require-mschap-v2
+noccp
+noauth
+nodefaultroute
+mtu 1400
+mru 1400
+debug
+user Dima
+remotename lotos
+persist
+maxfail 0

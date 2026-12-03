@@ -1,0 +1,17 @@
+[Unit]
+Description=Lotos Booking Next.js production
+After=network.target docker.service
+
+[Service]
+Type=simple
+User=dmitriieremin
+WorkingDirectory=/opt/lotos-booking
+EnvironmentFile=/etc/lotos-booking.env
+Environment=PATH=/opt/node-v22.22.2/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=PORT=3000 HOSTNAME=127.0.0.1
+ExecStart=/opt/node-v22.22.2/bin/node /opt/lotos-booking/node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3000
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

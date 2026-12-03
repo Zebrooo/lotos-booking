@@ -1,0 +1,11 @@
+[Unit]
+Description=Connect clinic L2TP and route to the 1C workstation
+After=xl2tpd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/lotos-l2tp-route
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
