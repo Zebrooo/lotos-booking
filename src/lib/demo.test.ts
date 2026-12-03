@@ -12,11 +12,12 @@ describe("демо-режим", () => {
     expect(isLive({ NODE_ENV: "production", APP_MODE: "demo" })).toBe(false);
     expect(isDemo({ APP_MODE: "demo" })).toBe(true);
   });
-  it("в демо код из СМС постоянный, в разработке — случайный", () => {
+  it("на демо-стенде код доставляет адаптер, в разработке — случайный через СМС", () => {
     set({ NODE_ENV: "production", APP_MODE: "demo", SMS_CODE_PEPPER: "p" });
-    expect(codeDeps(a).genCode?.()).toBe(DEMO_CODE);
+    const deliverCode = async () => ({ ok: true as const, code: DEMO_CODE, via: "log" });
+    expect(codeDeps({ ...a, deliverCode }).deliver).toBe(deliverCode);
     set({ NODE_ENV: "development", APP_MODE: "" });
-    expect(codeDeps(a).genCode).toBeUndefined();
+    expect(codeDeps(a)).not.toHaveProperty("deliver");
   });
   it("в бою без соли для кодов запуск падает", () => {
     set({ NODE_ENV: "production", APP_MODE: "", SMS_CODE_PEPPER: "" });

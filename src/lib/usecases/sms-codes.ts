@@ -4,7 +4,7 @@
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import type { Sql } from "@/lib/db/client";
 import type { Clock } from "@/ports/clock";
-import type { SmsSender } from "@/ports/sms";
+import type { SmsSender, CodeDelivery } from "@/ports/sms";
 
 export const CODE_TTL_MINUTES = 10;
 export const RESEND_SECONDS = 60;
@@ -18,14 +18,21 @@ const hash = (pepper: string, phone: string, code: string) =>
 
 export const randomCode = () => String(randomInt(0, 10_000)).padStart(4, "0");
 
+/** Обычная доставка: случайный код через шлюз СМС. */
+export const sendRandom = (sms: SmsSender): CodeDelivery => async (phone, text) => {
+  const code = randomCode();
+  const r = await sms.send(phone, text(code));
+  return r.ok ? { ok: true, code, via: sms.name } : r;
+};
+
 export type IssueResult =
-  | { ok: true; resendAt: Date }
+  | { ok: true; resendAt: Date; via: string }
   | { ok: false; reason: "cooldown"; retryAt: Date }
   | { ok: false; reason: "too_many" | "send_failed" };
 
 export async function issueCode(
   sql: Sql,
-  deps: { sms: SmsSender; clock: Clock; pepper: string; genCode?: () => string },
+  deps: { sms: SmsSender; clock: Clock; pepper: string; deliver?: CodeDelivery },
   input: { phone: string; purpose: CodePurpose; bookingId?: number | null; text: (code: string) => string },
 ): Promise<IssueResult> {
   const now = deps.clock.now();
@@ -37,16 +44,12 @@ export async function issueCode(
     return { ok: false, reason: "cooldown", retryAt: new Date(last.createdAt.getTime() + RESEND_SECONDS * 1000) };
   }
   if (recent.length >= MAX_PER_HOUR) return { ok: false, reason: "too_many" };
-  const code = (deps.genCode ?? randomCode)();
-  const sent = await deps.sms.send(input.phone, input.text(code));
-  if (!sent.ok) {
-    console.error(`[смс] ${deps.sms.name}: ${sent.error}`);
-    return { ok: false, reason: "send_failed" };
-  }
-  await sql`insert into sms_codes (phone, purpose, booking_id, code_hash, expires_at, created_at)
-    values (${input.phone}, ${input.purpose}, ${input.bookingId ?? null}, ${hash(deps.pepper, input.phone, code)},
-      ${new Date(now.getTime() + CODE_TTL_MINUTES * 60_000)}, ${now})`;
-  return { ok: true, resendAt: new Date(now.getTime() + RESEND_SECONDS * 1000) };
+  const sent = await (deps.deliver ?? sendRandom(deps.sms))(input.phone, input.text);
+  if (!sent.ok) return { ok: false, reason: "send_failed" };
+  await sql`insert into sms_codes (phone, purpose, booking_id, code_hash, expires_at, created_at, sent_via)
+    values (${input.phone}, ${input.purpose}, ${input.bookingId ?? null}, ${hash(deps.pepper, input.phone, sent.code)},
+      ${new Date(now.getTime() + CODE_TTL_MINUTES * 60_000)}, ${now}, ${sent.via})`;
+  return { ok: true, resendAt: new Date(now.getTime() + RESEND_SECONDS * 1000), via: sent.via };
 }
 
 export type VerifyResult = { ok: true } | { ok: false; reason: "none" | "invalid" | "expired" | "too_many" };

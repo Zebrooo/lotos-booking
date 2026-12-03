@@ -1,6 +1,6 @@
 // «Другой взрослый»: пациент сам даёт согласие по ссылке из СМС.
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
-import { testDb, truncateAll, seedClinic } from "./helpers";
+import { testDb, truncateAll, seedClinic, withCode } from "./helpers";
 import type { Sql } from "@/lib/db/client";
 import type { SmsSender } from "@/ports/sms";
 import { startBooking, confirmBookingCode } from "@/lib/usecases/start-booking";
@@ -25,7 +25,7 @@ const other = { fio: "Смирнов Игорь Петрович", dob: "02.02.1
 async function booked() {
   const s = await seedClinic(sql);
   const sms = capture();
-  const deps = { sms, clock, pepper: "t", genCode: () => "2604", siteUrl: "https://zapis.example.ru" };
+  const deps = withCode({ sms, clock, pepper: "t", siteUrl: "https://zapis.example.ru" });
   const r = await startBooking(sql, deps, { serviceId: s.consultId, doctorId: s.doctorId, startsAt: localTime("2026-09-17", 600), who: "other", form: other, consentPd: true, consentPrepay: true, payChoice: "reserve" });
   if (!r.ok) throw new Error("не записались");
   await confirmBookingCode(sql, deps, { token: r.token, code: "2604" });

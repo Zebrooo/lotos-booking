@@ -8,7 +8,7 @@ import type { PaymentProvider } from "@/ports/payment";
 import type { Fiscalizer } from "@/ports/fiscal";
 import type { Notifier } from "@/ports/notify";
 import type { Clock } from "@/ports/clock";
-import type { SmsSender } from "@/ports/sms";
+import type { SmsSender, CodeDelivery } from "@/ports/sms";
 import { createFakePaymentProvider } from "./payment-fake";
 import { createYooKassaProvider } from "./payment-yookassa";
 import { logFiscalizer } from "./fiscal-log";
@@ -21,8 +21,12 @@ import { logSms } from "./sms-log";
 import { createSmscSms } from "./sms-smsc";
 import { createSmsruSms } from "./sms-smsru";
 import { createUcallerSms } from "./sms-ucaller";
+import { smsRuBalance } from "./sms-smsru";
+import { demoSms, logDemoCode, type PhoneFacts } from "./sms-demo-guard";
+import { parsePhoneList } from "@/lib/phone-allowlist";
 
-export type Adapters = { payment: PaymentProvider; fiscal: Fiscalizer; notify: Notifier; sms: SmsSender; clock: Clock };
+/** deliverCode — доставка кодов подтверждения на демо-стенде; в бою и разработке — случайный код через sms. */
+export type Adapters = { payment: PaymentProvider; fiscal: Fiscalizer; notify: Notifier; sms: SmsSender; deliverCode?: CodeDelivery; clock: Clock };
 type Env = Record<string, string | undefined>;
 
 const need = (env: Env, names: string[], what: string) => {
@@ -68,10 +72,22 @@ function loadSms(env: Env, name: string): SmsSender {
   throw new Error(`Неизвестный SMS_PROVIDER: ${name}`);
 }
 
-function sms(env: Env, prod: boolean): SmsSender {
+/** Что известно о номере на демо-стенде; без базы — ничего: настоящие СМС только списку. */
+type Facts = (phone: string) => Promise<PhoneFacts>;
+const noFacts: Facts = async () => ({ proven: false, clinic: true });
+
+/** Остаток на счёте шлюза: известен только у SMS.ru, у остальных считаем, что деньги есть. */
+const balanceOf = (env: Env, name: string) =>
+  name === "smsru" ? () => smsRuBalance({ apiId: env.SMSRU_API_ID! }) : async () => Number.POSITIVE_INFINITY;
+
+function sms(env: Env, prod: boolean, facts: Facts): Pick<Adapters, "sms" | "deliverCode"> {
   const name = env.SMS_PROVIDER || "log";
   if (prod && name === "log") throw new Error("SMS_PROVIDER=log запрещён в production: коды уходили бы в лог, а не пациентам");
-  return loadSms(env, name);
+  const real = loadSms(env, name);
+  if (env.APP_MODE !== "demo") return { sms: real };
+  if (name === "log") return { sms: logSms, deliverCode: logDemoCode(logSms) };
+  // Демо-стенд: в демо-данных чужие номера — правила в sms-demo-guard.ts.
+  return demoSms({ real, log: logSms, allow: parsePhoneList(env.DEMO_SMS_ALLOWLIST), balance: balanceOf(env, name), facts });
 }
 
 function fiscal(env: Env, prod: boolean): Fiscalizer {
@@ -105,8 +121,8 @@ function notify(env: Env): Notifier {
   throw new Error(`Неизвестный NOTIFIER: ${name}`);
 }
 
-export function loadAdapters(env: Env): Adapters {
+export function loadAdapters(env: Env, o: { phoneFacts?: Facts } = {}): Adapters {
   // Демо-стенд — production-сборка с заглушками (APP_MODE=demo, см. lib/demo.ts).
   const prod = env.NODE_ENV === "production" && env.APP_MODE !== "demo";
-  return { payment: payment(env, prod), sms: sms(env, prod), fiscal: fiscal(env, prod), notify: notify(env), clock: systemClock };
+  return { payment: payment(env, prod), ...sms(env, prod, o.phoneFacts ?? noFacts), fiscal: fiscal(env, prod), notify: notify(env), clock: systemClock };
 }

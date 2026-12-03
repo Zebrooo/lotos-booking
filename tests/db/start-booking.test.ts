@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
-import { testDb, truncateAll, seedClinic, seedLab } from "./helpers";
+import { testDb, truncateAll, seedClinic, seedLab, withCode } from "./helpers";
 import type { Sql } from "@/lib/db/client";
 import type { SmsSender } from "@/ports/sms";
 import { startBooking, confirmBookingCode, resendBookingCode } from "@/lib/usecases/start-booking";
@@ -18,7 +18,7 @@ function capture(): SmsSender & { sent: { phone: string; text: string }[] } {
   return { name: "capture", sent, send: async (phone, text) => { sent.push({ phone, text }); return { ok: true, messageId: "1" }; } };
 }
 const self = { fio: "Смирнова Елена Андреевна", dob: "14.03.1988", phone: "+7 900 123-45-67", repFio: "", phone2: "" };
-const deps = (sms: SmsSender, sec = 0) => ({ sms, clock: at(sec), pepper: "t", genCode: () => "2604", siteUrl: "https://zapis.example.ru" });
+const deps = (sms: SmsSender, sec = 0) => withCode({ sms, clock: at(sec), pepper: "t", siteUrl: "https://zapis.example.ru" });
 
 async function start(sms: SmsSender, over: Partial<Parameters<typeof startBooking>[2]> = {}) {
   const s = await seedClinic(sql);

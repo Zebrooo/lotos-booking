@@ -2,12 +2,12 @@
 // Каждое действие проверяет, что данные принадлежат телефону из сессии.
 import type { Sql, Db } from "@/lib/db/client";
 import type { Clock } from "@/ports/clock";
-import type { SmsSender } from "@/ports/sms";
+import type { SmsSender, CodeDelivery } from "@/ports/sms";
 import { phoneE164 } from "@/lib/forms/booking-v2";
 import { issueCode, verifyCode } from "@/lib/usecases/sms-codes";
 import { startPatientSession } from "./session";
 
-type Deps = { sms: SmsSender; clock: Clock; pepper: string; genCode?: () => string };
+type Deps = { sms: SmsSender; clock: Clock; pepper: string; deliver?: CodeDelivery };
 
 /** Номер известен, если на него записан пациент или с него записывали. */
 async function knownPhone(sql: Db, phone: string): Promise<boolean> {
@@ -16,7 +16,8 @@ async function knownPhone(sql: Db, phone: string): Promise<boolean> {
   return !!r;
 }
 
-export async function requestLoginCode(sql: Sql, deps: Deps, masked: string): Promise<{ ok: true } | { ok: false; error: string }> {
+/** via — каким шлюзом ушёл код; нет — номер неизвестен и код не отправлялся. */
+export async function requestLoginCode(sql: Sql, deps: Deps, masked: string): Promise<{ ok: true; via?: string } | { ok: false; error: string }> {
   const digits = masked.replace(/\D/g, "");
   if (digits.length < 11) return { ok: false, error: "Введите номер полностью: +7 и 10 цифр" };
   const phone = phoneE164(masked);
@@ -24,7 +25,7 @@ export async function requestLoginCode(sql: Sql, deps: Deps, masked: string): Pr
   // нельзя выяснить, лечится ли человек в клинике.
   if (!(await knownPhone(sql, phone))) return { ok: true };
   const r = await issueCode(sql, deps, { phone, purpose: "login", text: code => `Лотос: код для входа в личный кабинет — ${code}. Никому его не сообщайте.` });
-  if (r.ok) return { ok: true };
+  if (r.ok) return { ok: true, via: r.via };
   if (r.reason === "cooldown") return { ok: false, error: `Код уже отправлен. Повторно — через ${Math.ceil((r.retryAt.getTime() - deps.clock.now().getTime()) / 1000)} с` };
   return { ok: false, error: r.reason === "too_many" ? "Слишком много кодов за час. Попробуйте позже" : "Не удалось отправить СМС" };
 }

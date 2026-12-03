@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
-import { testDb, truncateAll, seedClinic, seedLab } from "./helpers";
+import { testDb, truncateAll, seedClinic, seedLab, withCode } from "./helpers";
 import type { Sql } from "@/lib/db/client";
 import type { SmsSender } from "@/ports/sms";
 import { startBooking } from "@/lib/usecases/start-booking";
@@ -18,7 +18,7 @@ const form = { fio: "Смирнова Мария Игоревна", dob: "02.06.
 
 async function started() {
   const s = await seedClinic(sql);
-  const r = await startBooking(sql, { sms, clock, pepper: "t", siteUrl: "http://x", genCode: () => "2604" }, {
+  const r = await startBooking(sql, withCode({ sms, clock, pepper: "t", siteUrl: "http://x" }), {
     serviceId: s.consultId, doctorId: s.doctorId, startsAt: localTime("2026-09-17", 600), who: "child", form,
     consentPd: true, consentPrepay: true, payChoice: "reserve" });
   if (!r.ok) throw new Error("старт не удался");
@@ -39,7 +39,7 @@ describe("шаг кода", () => {
 
   it("lab-пул возвращает все serviceIds для обратного перехода к форме", async () => {
     const s = await seedLab(sql);
-    const r = await startBooking(sql, { sms, clock, pepper: "t", siteUrl: "http://x", genCode: () => "2604" }, {
+    const r = await startBooking(sql, withCode({ sms, clock, pepper: "t", siteUrl: "http://x" }), {
       serviceIds: s.labIds, startsAt: localTime("2026-09-17", 600), who: "child", form,
       consentPd: true, consentPrepay: true, payChoice: "reserve" });
     if (!r.ok) throw new Error("старт не удался");
