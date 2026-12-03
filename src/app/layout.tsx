@@ -8,10 +8,14 @@ import { readCookieChoice } from "@/lib/cookies/actions";
 // Шрифт дизайна раздаётся с нашего сервера: браузер пациента не ходит в Google.
 const onest = Onest({ subsets: ["latin", "cyrillic"], variable: "--font-onest", display: "swap" });
 
-export const metadata: Metadata = {
-  title: "Запись к врачу · Лотос",
-  description: "Онлайн-запись в медицинский центр «Лотос»",
-};
+// Демо-стенд не индексируется: APP_MODE читается при запросе, а не при сборке.
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: "Запись к врачу · Лотос",
+    description: "Онлайн-запись в медицинский центр «Лотос»",
+    ...(process.env.APP_MODE === "demo" ? { robots: { index: false, follow: false } } : {}),
+  };
+}
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

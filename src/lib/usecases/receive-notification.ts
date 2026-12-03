@@ -15,6 +15,7 @@ export async function receiveNotification(
     console.warn(`[оплата] отклонено уведомление ${providerName}: ${parsed.invalid}`);
     return { status: 403, body: "invalid notification" };
   }
+  if ("ignore" in parsed) return { status: 200, body: "ignored" };
   const { outcome } = await applyPaymentNotification(sql, clock, { provider: providerName, notification: parsed });
   switch (outcome) {
     case "unknown":

@@ -23,7 +23,8 @@ async function close(sql: Sql, clock: Clock, bookingId: number, event: "done" | 
       const ok = canAppend(rows, { kind: "settle", amountKopecks: amount });
       if (!ok.ok) throw new Error(`журнал записи ${b.id}: ${ok.reason}`);
       const [l] = await tx<{ id: number }[]>`insert into ledger (booking_id, kind, amount_kopecks, note) values (${b.id}, 'settle', ${amount}, 'зачёт при оказании') returning id`;
-      await queueReceipt(tx, { bookingId: b.id, kind: "settle", ledgerId: l!.id, amountKopecks: amount });
+      // Зачёт аванса пробивает касса регистратуры вместе с оплатой остатка (54-ФЗ: в момент расчёта).
+      await queueReceipt(tx, { bookingId: b.id, kind: "settle", ledgerId: l!.id, amountKopecks: amount, issuer: "desk" });
     } else {
       const src = await advanceSource(tx, b.id);
       const method: "provider" | "cash" | "bank" = src.paymentId ? "provider" : src.channel === "cash" ? "cash" : "bank";

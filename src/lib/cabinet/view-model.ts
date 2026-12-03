@@ -117,7 +117,8 @@ export function cabinetViewModel(d: CabinetData, now: Date, clinic: { address: s
     visits, docs, payments, payTotal: rub(total), payYear: today.slice(0, 4),
     payTotalSubAll: kids.length ? `За вас${kids.length > 1 ? ", " + kids.slice(0, -1).map(k => accusativeName(k.name)).join(", ") : ""} и ${accusativeName(kids[kids.length - 1]!.name)} · с учётом возвратов` : "С учётом возвратов",
     taxRequested: d.taxRequested,
-    taxDoneText: d.taxReadyOn ? `✓ Заявка принята. Справка будет готова до ${dateNum(d.taxReadyOn)} — пришлём СМС, забрать можно в регистратуре.` : null,
+    taxDoneText: d.taxReady ? "✓ Справка готова — заберите её в регистратуре, возьмите паспорт."
+      : d.taxReadyOn ? `✓ Заявка принята. Справка будет готова до ${dateNum(d.taxReadyOn)} — пришлём СМС, забрать можно в регистратуре.` : null,
     profileRows: [{ k: "ФИО", v: d.owner.fullName }, { k: "Дата рождения", v: owner.dob }, { k: "Телефон", v: maskPhone(d.owner.phone) }],
     email: d.account.email ?? "",
     notifs: [

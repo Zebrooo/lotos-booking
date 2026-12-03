@@ -6,7 +6,7 @@ import { requestLoginCodeAction, loginAction } from "@/app/(site)/kabinet/action
 
 const kicker: React.CSSProperties = { fontSize: 12, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--color-neutral-700)" };
 
-export function CabinetLogin({ call = false }: { call?: boolean }) {
+export function CabinetLogin({ call = false, demoCode }: { call?: boolean; demoCode?: string | null } = {}) {
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [stage, setStage] = useState<"phone" | "code">("phone");
@@ -34,7 +34,8 @@ export function CabinetLogin({ call = false }: { call?: boolean }) {
   };
 
   const hint = err || (stage === "code"
-    ? call ? `Позвонили на ${phone}. Введите последние 4 цифры номера звонящего.` : `Отправили код на ${phone}. Не пришёл — проверьте номер: нужен тот, что вы оставляли при записи.`
+    ? (demoCode ? `Демо-стенд: СМС не отправляется, код — ${demoCode}. Кабинет с данными — у номера +7 900 123-45-67.`
+      : call ? `Позвонили на ${phone}. Введите последние 4 цифры номера звонящего.` : `Отправили код на ${phone}. Не пришёл — проверьте номер: нужен тот, что вы оставляли при записи.`)
     : call ? "Позвоним в течение минуты" : "Код придёт в СМС в течение минуты");
   return (
     <form onSubmit={e => { e.preventDefault(); next(); }} style={{ width: "100%", maxWidth: 460, margin: "8px auto 0", background: "var(--color-surface)", borderRadius: 32, padding: 32, display: "flex", flexDirection: "column", gap: 16, boxSizing: "border-box" }}>

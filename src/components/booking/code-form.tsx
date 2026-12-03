@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 
 export function CodeForm(props: {
-  phone: string; cta: string; resendAt: string; devHint: boolean; call?: boolean;
+  phone: string; cta: string; resendAt: string; devHint: boolean; call?: boolean; demoCode?: string | null;
   confirm: (code: string) => Promise<{ error: string }>;
   resend: () => Promise<{ error: string | null; resendAt: string | null }>;
   changeNumber: () => Promise<void>;
@@ -41,7 +41,7 @@ export function CodeForm(props: {
       <span style={{ fontSize: 12, color: err ? "var(--color-danger)" : "var(--color-neutral-700)" }}>
         {err ?? (left > 0 ? `${props.call ? "Повторить звонок" : "Отправить повторно"} через 0:${String(left).padStart(2, "0")}` : "")}
         {!err && left === 0 && <button type="button" onClick={resend} disabled={pending} className="btn-ghost" style={{ font: "inherit", fontSize: 12, border: 0, background: "transparent", color: "var(--color-accent)", cursor: "pointer", padding: 0 }}>{props.call ? "Позвонить ещё раз" : "Отправить код ещё раз"}</button>}
-        {!err && props.devHint && " · код — в логе сервера (СМС-заглушка)"}
+        {!err && (props.demoCode ? ` · демо-стенд: код ${props.demoCode}` : props.devHint && " · код — в логе сервера (СМС-заглушка)")}
       </span>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button className="btn btn-primary" onClick={check} disabled={pending || code.length !== 4} style={{ padding: "14px 16px", fontSize: 15, minWidth: 240, justifyContent: "space-between" }}>{props.cta}<span>→</span></button>

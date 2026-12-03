@@ -14,10 +14,11 @@ import { UsecaseError } from "@/lib/usecases/errors";
 import { savePrefill } from "@/lib/prefill";
 import { maskPhone } from "@/lib/forms/booking-v2";
 import { rub } from "@/lib/format";
+import { codeDeps } from "@/lib/demo";
 
 const deps = () => {
   const { sql, adapters, config } = app();
-  return { sql, adapters, config, sms: { sms: adapters.sms, clock: adapters.clock, pepper: process.env.SMS_CODE_PEPPER || "dev-pepper" } };
+  return { sql, adapters, config, sms: codeDeps(adapters) };
 };
 async function requirePhone(): Promise<string> {
   const phone = await currentPhone();

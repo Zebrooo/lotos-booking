@@ -30,7 +30,7 @@ export type CabPayment = { ledgerId: number; at: Date; what: string; who: number
 export type CabinetData = {
   owner: CabinetOwner; people: CabPerson[]; visits: CabVisit[]; docs: CabDoc[]; payments: CabPayment[];
   account: { email: string | null; notifyRemind: boolean; notifyResults: boolean; notifyEmail: boolean };
-  consents: { title: string; sub: string; href: string }[]; taxRequested: boolean; taxReadyOn: string | null;
+  consents: { title: string; sub: string; href: string }[]; taxRequested: boolean; taxReadyOn: string | null; taxReady: boolean;
   recommendation: { text: string; who: string; doctorId: number; serviceId: number } | null;
 };
 
@@ -160,7 +160,7 @@ export async function cabinetData(sql: Db, clock: Clock, phone: string): Promise
     .filter((c, i, all) => all.findIndex(x => x.title === c.title) === i);
 
   // Справку для вычета готовим за неделю (по закону — до 30 дней): срок показываем в кабинете.
-  const [tax] = await sql<{ at: Date }[]>`select created_at as at from cabinet_requests where phone = ${phone} and kind = 'tax'
+  const [tax] = await sql<{ at: Date; handledAt: Date | null; result: string | null }[]>`select created_at as at, handled_at, result from cabinet_requests where phone = ${phone} and kind = 'tax'
     and created_at >= ${`${today.slice(0, 4)}-01-01`} order by created_at desc limit 1`;
 
   const withNext = docs.filter(x => x.who === owner.id && x.kind === "concl" && x.body.next).sort((a, b) => b.issuedOn.localeCompare(a.issuedOn))[0];
@@ -174,6 +174,6 @@ export async function cabinetData(sql: Db, clock: Clock, phone: string): Promise
   return {
     owner, people, visits, docs, payments,
     account: { email: acc?.email ?? null, notifyRemind: acc?.notifyRemind ?? true, notifyResults: acc?.notifyResults ?? true, notifyEmail: acc?.notifyEmail ?? false },
-    consents, taxRequested: !!tax, taxReadyOn: tax ? localDay(new Date(tax.at.getTime() + TAX_READY_DAYS * 86_400_000)) : null, recommendation,
+    consents, taxRequested: !!tax, taxReady: !!tax?.handledAt && tax.result === "Справка готова", taxReadyOn: tax ? localDay(new Date(tax.at.getTime() + TAX_READY_DAYS * 86_400_000)) : null, recommendation,
   };
 }

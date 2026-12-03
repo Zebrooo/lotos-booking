@@ -25,9 +25,23 @@ export async function queueSms(tx: Db, bookingId: number, template: SmsTemplate,
   await tx`insert into notifications (booking_id, channel, recipient, template, payload) values (${bookingId}, 'sms', ${c.phone}, ${template}, ${tx.json(payload)})`;
 }
 
-/** Чек в очередь кассы: на телефон и, если нужно, копией на почту. */
-export async function queueReceipt(tx: Db, input: { bookingId: number; kind: "advance" | "settle" | "refund"; ledgerId: number; amountKopecks: number }): Promise<void> {
+/** СМС без привязки к записи (справка готова, ребёнок добавлен) — текст готов сразу. */
+export async function queuePlainSms(tx: Db, phone: string, text: string): Promise<void> {
+  await tx`insert into notifications (booking_id, channel, recipient, template, payload) values (null, 'sms', ${phone}, 'plain', ${tx.json({ text })})`;
+}
+
+/**
+ * Чек по строке журнала. «online» — в очередь облачной кассы (безналичные без
+ * пациента у стойки); «desk» — касса регистратуры уже пробила его при расчёте,
+ * мы только учитываем, чтобы не пробить второй раз.
+ */
+export async function queueReceipt(tx: Db, input: { bookingId: number; kind: "advance" | "settle" | "refund"; ledgerId: number; amountKopecks: number; issuer: "online" | "desk" }): Promise<void> {
   const c = await bookingContact(tx, input.bookingId);
-  await tx`insert into receipts (booking_id, kind, ledger_id, amount_kopecks, phone, email)
-    values (${input.bookingId}, ${input.kind}, ${input.ledgerId}, ${input.amountKopecks}, ${c.phone}, ${c.receiptEmail})`;
+  if (input.issuer === "desk") {
+    await tx`insert into receipts (booking_id, kind, ledger_id, amount_kopecks, phone, email, issuer, status, provider)
+      values (${input.bookingId}, ${input.kind}, ${input.ledgerId}, ${input.amountKopecks}, ${c.phone}, ${c.receiptEmail}, 'desk', 'sent', 'desk')`;
+    return;
+  }
+  await tx`insert into receipts (booking_id, kind, ledger_id, amount_kopecks, phone, email, issuer)
+    values (${input.bookingId}, ${input.kind}, ${input.ledgerId}, ${input.amountKopecks}, ${c.phone}, ${c.receiptEmail}, 'online')`;
 }

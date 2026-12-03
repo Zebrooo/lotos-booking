@@ -27,15 +27,36 @@ export async function sendPendingReceipts(sql: Sql, fiscal: Fiscalizer, limit = 
   const rows = await sql<{ id: number; bookingId: number; kind: "advance" | "settle" | "refund"; amountKopecks: number; phone: string | null; email: string | null; attempts: number; service: { title: string } }[]>`
     select r.id, r.booking_id, r.kind, r.amount_kopecks, r.phone, nullif(r.email, '') as email, r.attempts, b.service
     from receipts r join bookings b on b.id = r.booking_id
-    where r.status = 'pending' order by r.id limit ${limit}`;
+    where r.status = 'pending' and r.issuer = 'online' order by r.id limit ${limit}`;
   for (const r of rows) {
-    const res = await fiscal.send({ kind: r.kind, amountKopecks: r.amountKopecks, phone: r.phone, email: r.email, description: r.service.title, bookingId: r.bookingId });
+    const res = await fiscal.send({ receiptId: r.id, kind: r.kind, amountKopecks: r.amountKopecks, phone: r.phone, email: r.email, description: r.service.title, bookingId: r.bookingId });
     const attempts = r.attempts + 1;
     if (res.ok) {
       await sql`update receipts set status = 'sent', provider = ${fiscal.name}, external_id = ${res.externalId}, attempts = ${attempts}, last_error = null where id = ${r.id}`;
     } else {
       await sql`update receipts set status = ${nextStatus(attempts, "pending")}, attempts = ${attempts}, last_error = ${res.error} where id = ${r.id}`;
     }
+  }
+  return rows.length;
+}
+
+/**
+ * Облачная касса принимает чек сразу, а фискализирует позже. Спрашиваем
+ * результат у принятых за последние трое суток: успех — сохраняем ФН, ФД, ФП
+ * и ссылку на чек у ОФД; отказ — чек помечается failed, его видно в CRM.
+ */
+export async function checkReceipts(sql: Sql, fiscal: Fiscalizer, clock: Clock, limit = 20): Promise<number> {
+  if (!fiscal.report) return 0;
+  const now = clock.now();
+  const rows = await sql<{ id: number; externalId: string }[]>`select id, external_id from receipts
+    where issuer = 'online' and status = 'sent' and provider = ${fiscal.name} and fiscal is null and external_id is not null
+      and created_at > ${addMinutes(now, -3 * 24 * 60)} and (checked_at is null or checked_at < ${addMinutes(now, -1)})
+    order by id limit ${limit}`;
+  for (const r of rows) {
+    const rep = await fiscal.report(r.externalId);
+    if (rep.state === "done") await sql`update receipts set fiscal = ${sql.json(rep.fiscal)}, checked_at = ${now} where id = ${r.id}`;
+    else if (rep.state === "fail") await sql`update receipts set status = 'failed', last_error = ${rep.error}, checked_at = ${now} where id = ${r.id}`;
+    else await sql`update receipts set checked_at = ${now} where id = ${r.id}`;
   }
   return rows.length;
 }
@@ -48,7 +69,7 @@ export type Outbox = { notifier: Notifier; sms: SmsSender };
 export async function sendQueuedNotifications(sql: Sql, out: Outbox, mail: MailSettings, clock: Clock, limit = 20): Promise<number> {
   const settings = await loadSettings(sql);
   const rows = await sql<{
-    id: number; channel: "sms" | "email"; recipient: string; template: string; payload: { reason?: string; method?: string }; attempts: number;
+    id: number; channel: "sms" | "email"; recipient: string; template: string; payload: { reason?: string; method?: string; text?: string }; attempts: number;
     token: string | null; status: string | null; service: { title: string; prepayKopecks: number; prepNote?: string | null } | null; startsAt: Date | null;
     holdUntil: Date | null; payDeadline: Date | null; doctorTitle: string | null; doctorKind: string | null; prepNote: string | null;
   }[]>`
@@ -61,6 +82,12 @@ export async function sendQueuedNotifications(sql: Sql, out: Outbox, mail: MailS
     where n.status = 'queued' order by n.id limit ${limit}`;
   for (const n of rows) {
     const attempts = n.attempts + 1;
+    if (n.template === "plain" && n.channel === "sms" && n.payload.text) {
+      const res = await out.sms.send(n.recipient, n.payload.text);
+      if (res.ok) await sql`update notifications set status = 'sent', sent_at = now(), attempts = ${attempts}, last_error = null where id = ${n.id}`;
+      else await sql`update notifications set status = ${nextStatus(attempts, "queued")}, attempts = ${attempts}, last_error = ${res.error} where id = ${n.id}`;
+      continue;
+    }
     const known = n.channel === "sms" ? isSmsTemplate(n.template) : isEmailTemplate(n.template);
     if (!known || !n.token || !n.service || !n.startsAt) {
       await sql`update notifications set status = 'failed', attempts = ${attempts}, last_error = 'нет записи или неизвестный шаблон' where id = ${n.id}`;
