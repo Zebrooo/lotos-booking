@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { app } from "@/lib/app";
 import { labCalendar } from "@/lib/queries/lab-availability";
-import { parseLabServiceIds } from "@/lib/lab-pool";
+import { labServicesQuery, parseLabServiceIds } from "@/lib/lab-pool";
 import { UsecaseError } from "@/lib/usecases/errors";
 import { Main, Stepper } from "@/components/site/stepper";
 import { LabBooking } from "@/components/booking/lab-booking";
@@ -26,7 +26,7 @@ export default async function LabBookingPage(props: PageProps<"/analizy/zapis">)
     ? requestedDay : calendar.days.find(day => day.slots.length > 0)?.day ?? null;
   return (
     <>
-      <Stepper step={1} firstLabel="Анализы" />
+      <Stepper step={1} firstLabel="Анализы" backHref={`/analizy?services=${labServicesQuery(ids)}`} />
       <Main>
         <LabBooking key={ids.join(",")} items={calendar.pool.items} resourceTitle={calendar.pool.resourceTitle}
           today={calendar.today} days={calendar.days} initialDay={initialDay} />

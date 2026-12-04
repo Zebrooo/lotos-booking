@@ -6,7 +6,7 @@ import { maskPhone } from "@/lib/forms/booking-v2";
 import { REFUND_HOW, type CabinetData, type CabVisit, type CabDoc } from "./data";
 
 export type VisitVM = {
-  id: number; token: string; who: number; kind: CabVisit["kind"]; dnum: string; dmon: string; svc: string; line: string;
+  id: number; token: string; who: number; kind: CabVisit["kind"]; /** Анализы и процедуры, а не приём врача. */ isLab: boolean; dnum: string; dmon: string; svc: string; line: string;
   whoName: string; stLabel: string; stBg: string; stFg: string; price: string; note: string | null;
   paid: boolean; payable: boolean; prepay: string; canCancel: boolean; rescheduleHref: string | null; bookAgainHref: string | null;
   docIds: number[]; nextWhen: string; payLabel: string; laterWhen: string; overviewLine: string; pendingLine: string; deadline: string;
@@ -14,6 +14,7 @@ export type VisitVM = {
 };
 export type DocVM = {
   id: number; who: number; kind: CabDoc["kind"]; title: string; typeLabel: string; typeBg: string; typeFg: string; isNew: boolean; proc: boolean;
+  /** «13 сентября» — дата документа для строки списка. */ date: string;
   meta: string; whoName: string; note: string; noteColor: string; cta: string; ctaColor: string; processingWhen: string;
   dialog: { meta: { k: string; v: string }[]; sections: { k: string; v: string }[]; recs: string[];
     rows: { name: string; val: string; unit: string; ref: string; bad: boolean }[]; next: { text: string; href: string } | null };
@@ -23,7 +24,7 @@ export type CabinetVM = {
   visits: VisitVM[]; docs: DocVM[];
   payments: { who: number; date: string; what: string; sub: string; subMobile: string; amount: string; amountColor: string; kopecks: number; receiptHref: string }[];
   payTotal: string; payYear: string; payTotalSubAll: string; taxRequested: boolean; taxDoneText: string | null;
-  profileRows: { k: string; v: string }[]; email: string; notifs: { key: "notifyRemind" | "notifyResults" | "notifyEmail"; label: string; sub: string; on: boolean }[];
+  profileRows: { k: string; v: string }[]; ownerPhone: string; ownerDob: string; email: string; notifs: { key: "notifyRemind" | "notifyResults" | "notifyEmail"; label: string; sub: string; on: boolean }[];
   family: { id: number; full: string; sub: string; initial: string; isOwner: boolean }[];
   consents: { title: string; sub: string; href: string }[];
   recommendation: { text: string; who: string; href: string } | null;
@@ -54,8 +55,8 @@ export function cabinetViewModel(d: CabinetData, now: Date, clinic: { address: s
     const spec = v.doctorSpec ? `, ${v.doctorSpec.toLowerCase()}` : "";
     const p = person(v.who);
     return {
-      id: v.id, token: v.token, who: v.who, kind: v.kind, dnum: String(Number(day.slice(8, 10))),
-      dmon: monShort(day) + (up ? ` · ${wdShort(day)}` : ""), svc: v.serviceTitle, line: `${v.doctorShort} · ${hhmmOf(v.startsAt)}`,
+      id: v.id, token: v.token, who: v.who, kind: v.kind, isLab: v.isLab, dnum: String(Number(day.slice(8, 10))),
+      dmon: `${monShort(day)} · ${wdShort(day)}`, svc: v.serviceTitle, line: `${v.doctorShort} · ${hhmmOf(v.startsAt)}`,
       whoName: firstName(v.who), stLabel: st.l, stBg: st.bg, stFg: st.fg, price: rub(v.priceKopecks), note: v.note,
       paid: v.paid, payable: v.canPay && v.status !== "claimed", prepay: rub(v.prepayKopecks), canCancel: v.canCancel,
       rescheduleHref: v.canTransfer && !v.isLab ? `/vrach/${v.doctorId}?svc=${v.serviceId}&perenos=${v.token}` : null,
@@ -87,7 +88,7 @@ export function cabinetViewModel(d: CabinetData, now: Date, clinic: { address: s
     const noteColor = proc ? "var(--color-neutral-700)" : bad ? "var(--color-danger)" : x.kind === "lab" ? "var(--color-success)" : "var(--color-accent-700)";
     return {
       id: x.id, who: x.who, kind: x.kind, title: x.title, typeLabel: T.l, typeBg: T.bg, typeFg: T.fg, isNew: x.isNew, proc,
-      meta: `${dateNum(x.issuedOn)} · ${x.author}`, whoName: firstName(x.who), note, noteColor,
+      date: dateNum(x.issuedOn), meta: `${dateNum(x.issuedOn)} · ${x.author}`, whoName: firstName(x.who), note, noteColor,
       cta: proc ? "Пришлём СМС" : "Открыть →", ctaColor: proc ? "var(--color-neutral-600)" : "var(--color-accent)",
       processingWhen: x.readyOn ? dateNum(x.readyOn) : "",
       dialog: {
@@ -120,6 +121,7 @@ export function cabinetViewModel(d: CabinetData, now: Date, clinic: { address: s
     taxDoneText: d.taxReady ? "✓ Справка готова — заберите её в регистратуре, возьмите паспорт."
       : d.taxReadyOn ? `✓ Заявка принята. Справка будет готова до ${dateNum(d.taxReadyOn)} — пришлём СМС, забрать можно в регистратуре.` : null,
     profileRows: [{ k: "ФИО", v: d.owner.fullName }, { k: "Дата рождения", v: owner.dob }, { k: "Телефон", v: maskPhone(d.owner.phone) }],
+    ownerPhone: maskPhone(d.owner.phone), ownerDob: owner.dob,
     email: d.account.email ?? "",
     notifs: [
       { key: "notifyRemind", label: "Напоминание о приёме", sub: "СМС накануне визита", on: d.account.notifyRemind },

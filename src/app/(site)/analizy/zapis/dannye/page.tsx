@@ -10,7 +10,7 @@ import { UsecaseError } from "@/lib/usecases/errors";
 import { reserveDeadline } from "@/domain/reserve";
 import { localDay } from "@/domain/time";
 import { first } from "@/lib/params";
-import { dayLong, hhmmOf, plural, rub } from "@/lib/format";
+import { dayLong, hhmmOf, nearestLabel, plural, rub } from "@/lib/format";
 import { labServicesQuery, parseLabServiceIds } from "@/lib/lab-pool";
 import { readPrefill } from "@/lib/prefill";
 import { Main, Stepper } from "@/components/site/stepper";
@@ -44,7 +44,7 @@ export default async function LabPatientData(props: PageProps<"/analizy/zapis/da
     const pool = availability.pool;
     return (
       <>
-        <Stepper step={2} firstLabel="Анализы" />
+        <Stepper step={2} firstLabel="Анализы" backHref={backHref} />
         <Main>
           {!free || settings.onlineBookingPaused ? (
             <section style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 560 }}>
@@ -53,7 +53,7 @@ export default async function LabPatientData(props: PageProps<"/analizy/zapis/da
               <Link href={backHref} className="btn btn-primary" style={{ alignSelf: "flex-start", padding: "12px 16px" }}>К выбору времени →</Link>
             </section>
           ) : (
-            <BookingForm backHref={backHref} today={today} prepayLabel={rub(pool.snapshot.prepayKopecks)} prep={pool.snapshot.prepNote ?? null}
+            <BookingForm backHref={backHref} today={today} whenShort={nearestLabel(startsAt, today)} prepayLabel={rub(pool.snapshot.prepayKopecks)} prep={pool.snapshot.prepNote ?? null}
               summary={[
                 { k: "Место", v: pool.resourceTitle },
                 { k: "Анализы", v: `${pool.items.length} ${plural(pool.items.length, "позиция", "позиции", "позиций")}` },

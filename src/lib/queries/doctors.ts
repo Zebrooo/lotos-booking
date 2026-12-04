@@ -10,6 +10,8 @@ export type DoctorService = { id: number; name: string; durationMin: number; pri
 export type DoctorCard = {
   id: number; fullName: string; surname: string; given: string; spec: string; exp: string | null; room: string | null;
   services: DoctorService[]; hasGroup: boolean; nearest: string;
+  /** Ближайшее свободное время; null — мест нет. */
+  nearestAt: Date | null;
 };
 export type GroupDay = { day: string; minPatients: number; have: number; decideAt: Date };
 
@@ -28,14 +30,14 @@ async function servicesOf(sql: Db, doctorIds: number[]): Promise<Map<number, Doc
   return out;
 }
 
-async function nearestFor(sql: Db, clock: Clock, doctorId: number, serviceId: number): Promise<string> {
+async function nearestFor(sql: Db, clock: Clock, doctorId: number, serviceId: number): Promise<{ nearest: string; nearestAt: Date | null }> {
   const today = localDay(clock.now());
   for (const span of [14, 100]) {
     const days = await availableSlots(sql, clock, { serviceId, doctorId, fromDay: today, days: span });
     const first = days.find(d => d.slots.length > 0);
-    if (first) return nearestLabel(first.slots[0]!.startsAt, today);
+    if (first) return { nearest: nearestLabel(first.slots[0]!.startsAt, today), nearestAt: first.slots[0]!.startsAt };
   }
-  return "нет мест";
+  return { nearest: "нет мест", nearestAt: null };
 }
 
 export async function listDoctorCards(sql: Db, clock: Clock): Promise<DoctorCard[]> {
@@ -50,13 +52,13 @@ export async function listDoctorCards(sql: Db, clock: Clock): Promise<DoctorCard
     if (services.length === 0) continue;
     cards.push({
       id: d.id, fullName: d.title, ...splitName(d.title), spec: d.specialty ?? "", exp: d.experience, room: d.room,
-      services, hasGroup: withGroup.has(d.id), nearest: await nearestFor(sql, clock, d.id, services[0]!.id),
+      services, hasGroup: withGroup.has(d.id), ...await nearestFor(sql, clock, d.id, services[0]!.id),
     });
   }
   return cards;
 }
 
-export type DoctorPage = Omit<DoctorCard, "nearest" | "hasGroup"> & { groupDays: GroupDay[] };
+export type DoctorPage = Omit<DoctorCard, "nearest" | "nearestAt" | "hasGroup"> & { groupDays: GroupDay[] };
 
 export async function getDoctorPage(sql: Db, clock: Clock, id: number): Promise<DoctorPage | null> {
   if (!Number.isInteger(id) || id <= 0) return null;
