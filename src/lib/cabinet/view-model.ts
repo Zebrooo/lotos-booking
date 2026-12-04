@@ -24,7 +24,7 @@ export type CabinetVM = {
   visits: VisitVM[]; docs: DocVM[];
   payments: { who: number; date: string; what: string; sub: string; subMobile: string; amount: string; amountColor: string; kopecks: number; receiptHref: string }[];
   payTotal: string; payYear: string; payTotalSubAll: string; taxRequested: boolean; taxDoneText: string | null;
-  profileRows: { k: string; v: string }[]; email: string; notifs: { key: "notifyRemind" | "notifyResults" | "notifyEmail"; label: string; sub: string; on: boolean }[];
+  profileRows: { k: string; v: string }[]; ownerPhone: string; ownerDob: string; email: string; notifs: { key: "notifyRemind" | "notifyResults" | "notifyEmail"; label: string; sub: string; on: boolean }[];
   family: { id: number; full: string; sub: string; initial: string; isOwner: boolean }[];
   consents: { title: string; sub: string; href: string }[];
   recommendation: { text: string; who: string; href: string } | null;
@@ -121,6 +121,7 @@ export function cabinetViewModel(d: CabinetData, now: Date, clinic: { address: s
     taxDoneText: d.taxReady ? "✓ Справка готова — заберите её в регистратуре, возьмите паспорт."
       : d.taxReadyOn ? `✓ Заявка принята. Справка будет готова до ${dateNum(d.taxReadyOn)} — пришлём СМС, забрать можно в регистратуре.` : null,
     profileRows: [{ k: "ФИО", v: d.owner.fullName }, { k: "Дата рождения", v: owner.dob }, { k: "Телефон", v: maskPhone(d.owner.phone) }],
+    ownerPhone: maskPhone(d.owner.phone), ownerDob: owner.dob,
     email: d.account.email ?? "",
     notifs: [
       { key: "notifyRemind", label: "Напоминание о приёме", sub: "СМС накануне визита", on: d.account.notifyRemind },

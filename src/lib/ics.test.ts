@@ -13,7 +13,7 @@ describe("bookingIcs", () => {
   });
   it("экранирует запятые, точки с запятой и переводы строк", () => {
     expect(ics).toContain("LOCATION:Еманжелинск\\, ул. Гагарина\\, 12А");
-    expect(ics).toContain("DESCRIPTION:Приходите за 10 минут\;\\nвозьмите паспорт");
+    expect(ics).toContain("DESCRIPTION:Приходите за 10 минут\\;\\nвозьмите паспорт");
   });
   it("ссылка data: с типом календаря", () => {
     expect(icsHref(ics).startsWith("data:text/calendar;charset=utf-8,BEGIN%3AVCALENDAR")).toBe(true);

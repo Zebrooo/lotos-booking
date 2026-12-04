@@ -7,7 +7,7 @@ import { localDay } from "@/domain/time";
 import { transition, type BookingStatus } from "@/domain/transitions";
 import { canTransfer } from "@/domain/cancel";
 import { loadSettings } from "@/lib/usecases/settings";
-import { dateNum, plural, shortName, rub, lowerFirst } from "@/lib/format";
+import { dateNum, plural, shortName, rub, lowerFirst, hhmmOf, relName, wdShort } from "@/lib/format";
 import { cabinetOwner, type CabinetOwner } from "./session";
 import { advanceSource } from "@/lib/usecases/cancel";
 
@@ -178,18 +178,64 @@ export async function cabinetData(sql: Db, clock: Clock, phone: string): Promise
   };
 }
 
+export type CabinetNext = { who: string | null; when: string; line: string; payLabel: string; rescheduleHref: string | null };
+export type CabinetBrief = { owner: CabinetOwner; newDocs: number; newDocTitles: string[]; next: CabinetNext | null };
+
 /**
- * Число новых документов кабинета — для шапки и нижнего меню на каждой странице.
- * Правило то же, что у isNew в cabinetData: не прочитан этим телефоном и уже готов;
- * документы — владельца и детей до 18 лет с тем же номером.
+ * Лёгкая сводка кабинета для шапки, нижнего меню и главной: владелец, число
+ * новых документов и ближайшая запись — без тяжёлого cabinetData (платежи,
+ * согласия, журнал). Запрашивается один раз на запрос (см. currentBrief).
+ *
+ * Правила совпадают с cabinetData, который остаётся авторитетом для самого
+ * кабинета: пациенты — владелец и дети до 18 лет с тем же номером; «новый
+ * документ» — не прочитан этим телефоном и уже готов; поля ближайшей записи
+ * форматируются так же, как в cabinetViewModel (nextWhen, overviewLine, payLabel).
  */
-export async function newDocsCount(sql: Db, clock: Clock, phone: string, ownerId: number): Promise<number> {
-  const today = localDay(clock.now());
+export async function cabinetBrief(sql: Db, clock: Clock, phone: string): Promise<CabinetBrief | null> {
+  const owner = await cabinetOwner(sql, clock, phone);
+  if (!owner) return null;
+  const now = clock.now();
+  const today = localDay(now);
   const adultBorn = `${Number(today.slice(0, 4)) - 18}${today.slice(4)}`;
-  const [r] = await sql<{ n: number }[]>`select count(*)::int as n
+  // Кого видно в кабинете: владелец и дети до 18 лет с этим номером.
+  const mine = sql`(p.id = ${owner.id} or p.birth_date > ${adultBorn})`;
+
+  const peopleN = (await sql<{ n: number }[]>`select count(*)::int as n from patients p where p.phone = ${phone} and ${mine}`)[0]?.n ?? 0;
+
+  const [b] = await sql<{
+    token: string; startsAt: Date; status: BookingStatus; service: { title: string; priceKopecks: number; prepayKopecks: number };
+    resourceId: number; serviceId: number; resourceKind: string; resourceTitle: string; fullName: string; holdUntil: Date | null; payDeadline: Date | null;
+  }[]>`select b.token, b.starts_at, b.status, b.service, b.resource_id, b.service_id, r.kind as resource_kind, r.title as resource_title,
+      p.full_name, b.hold_until, b.pay_deadline
+    from bookings b join resources r on r.id = b.resource_id join patients p on p.id = b.patient_id
+    where p.phone = ${phone} and ${mine} and b.status in ('held', 'pending', 'claimed', 'confirmed')
+      and not (b.status = 'held' and b.phone_verified_at is null)
+    order by b.starts_at limit 1`;
+
+  const settings = b ? await loadSettings(sql) : null;
+  let next: CabinetNext | null = null;
+  if (b && settings) {
+    const day = localDay(b.startsAt);
+    const isLab = b.resourceKind !== "doctor";
+    const deadlineAt = b.status === "held" ? b.holdUntil : b.payDeadline;
+    const dl = deadlineAt ? `${hhmmOf(deadlineAt)} ${relName(localDay(deadlineAt), today) || dateNum(localDay(deadlineAt))}` : "";
+    const docShort = isLab ? b.resourceTitle : shortName(b.resourceTitle);
+    const canTr = !isLab && transition(b.status, "transfer", "patient").ok && canTransfer({ now, startsAt: b.startsAt, actor: "patient", settings });
+    next = {
+      who: peopleN > 1 ? (b.fullName.split(/\s+/)[1] ?? b.fullName) : null,
+      when: `${dateNum(day)}, ${hhmmOf(b.startsAt)}`,
+      line: `${b.service.title} · ${docShort} · ${wdShort(day)}`,
+      payLabel: b.status === "confirmed" ? "Предоплата внесена" : `Оплатить до ${dl}`,
+      rescheduleHref: canTr ? `/vrach/${b.resourceId}?svc=${b.serviceId}&perenos=${b.token}` : null,
+    };
+  }
+
+  const docRows = await sql<{ title: string }[]>`select d.title
     from medical_documents d join patients p on p.id = d.patient_id
-    where p.phone = ${phone} and (p.id = ${ownerId} or p.birth_date > ${adultBorn})
+    where p.phone = ${phone} and ${mine}
       and (d.ready_on is null or d.ready_on <= ${today})
-      and not exists (select 1 from document_reads x where x.document_id = d.id and x.phone = ${phone})`;
-  return r?.n ?? 0;
+      and not exists (select 1 from document_reads x where x.document_id = d.id and x.phone = ${phone})
+    order by d.issued_on desc, d.id desc`;
+
+  return { owner, newDocs: docRows.length, newDocTitles: docRows.slice(0, 2).map(d => d.title), next };
 }

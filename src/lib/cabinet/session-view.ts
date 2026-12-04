@@ -1,8 +1,9 @@
 // Чтение сессии кабинета в серверных компонентах: cookie → телефон → владелец.
+import { cache } from "react";
 import { app } from "@/lib/app";
 import { phoneBySession, cabinetOwner, type CabinetOwner } from "./session";
 import { readSessionCookie } from "./cookie";
-import { newDocsCount } from "./data";
+import { cabinetBrief, type CabinetBrief } from "./data";
 
 export async function currentPhone(): Promise<string | null> {
   const token = await readSessionCookie();
@@ -23,17 +24,14 @@ export async function currentPatientInitial(): Promise<string | null> {
   return (await currentOwner())?.initial ?? null;
 }
 
-/** Имя вошедшего пациента для шапки («Елена»); null — пациент не вошёл. */
-export async function currentPatientFirstName(): Promise<string | null> {
-  return (await currentOwner())?.firstName ?? null;
-}
-
-export type PatientBrief = { initial: string; firstName: string; newDocs: number };
-
-/** Шапка и нижнее меню: инициал, имя и число новых документов — одним заходом в сессию. */
-export async function currentPatientBrief(): Promise<PatientBrief | null> {
-  const owner = await currentOwner();
-  if (!owner) return null;
+/**
+ * Лёгкая сводка вошедшего пациента (владелец, число новых документов, ближайшая
+ * запись) — для шапки, нижнего меню и главной. Кэш React на запрос: шапка и
+ * страница делят один результат, повторных запросов нет.
+ */
+export const currentBrief = cache(async (): Promise<CabinetBrief | null> => {
+  const phone = await currentPhone();
+  if (!phone) return null;
   const { sql, adapters } = app();
-  return { initial: owner.initial, firstName: owner.firstName, newDocs: await newDocsCount(sql, adapters.clock, owner.phone, owner.id) };
-}
+  return cabinetBrief(sql, adapters.clock, phone);
+});

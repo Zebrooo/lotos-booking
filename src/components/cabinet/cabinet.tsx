@@ -131,8 +131,8 @@ export function Cabinet({ vm, ownerId, initialTab = "overview", clinicPhone }: {
   const people = vm.people.length > 2 ? vm.people : [];
   const owner = vm.family.find(f => f.isOwner) ?? vm.family[0];
   const telHref = `tel:${clinicPhone.replace(/[^\d+]/g, "")}`;
-  const ownerPhone = vm.profileRows.find(r => r.k === "Телефон")?.v ?? "";
-  const ownerDob = vm.profileRows.find(r => r.k === "Дата рождения")?.v ?? "";
+  const ownerPhone = vm.ownerPhone;
+  const ownerDob = vm.ownerDob;
 
   const docList = docs.length > 0 && (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>

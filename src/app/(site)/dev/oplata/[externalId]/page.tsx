@@ -24,17 +24,17 @@ export default async function FakeBank(props: PageProps<"/dev/oplata/[externalId
   const { externalId } = await props.params;
   const { sql, adapters } = app();
   if (adapters.payment.name !== "fake" || isLive()) notFound();
-  const [p] = await sql<{ amountKopecks: number; status: string; token: string }[]>`select p.amount_kopecks, p.status, b.token
-    from payments p join bookings b on b.id = p.booking_id where p.provider = 'fake' and p.external_id = ${externalId}`;
+  const [p] = await sql<{ amountKopecks: number; status: string; token: string | null }[]>`select p.amount_kopecks, p.status, b.token
+    from payments p left join bookings b on b.id = p.booking_id where p.provider = 'fake' and p.external_id = ${externalId}`;
   if (!p) notFound();
   const { clinic } = appConfig(process.env, { strict: false });
-  const v = await getBookingView(sql, adapters.clock, p.token);
+  const v = p.token ? await getBookingView(sql, adapters.clock, p.token) : null;
   const today = localDay(adapters.clock.now());
   const when = v ? nearestLabel(v.startsAt, today) : "";
   const amount = rub(p.amountKopecks);
   return (
     <>
-      <Stepper step={3} firstLabel={v?.isLab ? "Анализы" : "Врач"} backHref={`/zapis/${p.token}`} />
+      <Stepper step={3} firstLabel={v?.isLab ? "Анализы" : "Врач"} backHref={p.token ? `/zapis/${p.token}` : "/"} />
       <Main>
         <section className="fakepay" style={{ maxWidth: 560, display: "flex", flexDirection: "column", gap: 20 }}>
           <span style={{ fontSize: 12, color: "var(--color-neutral-700)" }}>Страница банка-эквайера · имитация · {clinic.legalName}</span>

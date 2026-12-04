@@ -2,7 +2,7 @@
 // На телефоне внизу — плавающее меню разделов со счётчиком новых документов.
 import { Suspense } from "react";
 import { appConfig } from "@/lib/config";
-import { currentPatientBrief } from "@/lib/cabinet/session-view";
+import { currentBrief } from "@/lib/cabinet/session-view";
 import { SiteHeader } from "./header";
 import { BottomNav } from "./bottom-nav";
 import { SiteFooter } from "./footer";
@@ -12,13 +12,13 @@ import { isDemo, DEMO_CODE } from "@/lib/demo";
 
 export async function SiteFrame({ children }: { children: React.ReactNode }) {
   const { clinic } = appConfig(process.env, { strict: false });
-  const patient = await currentPatientBrief();
+  const brief = await currentBrief();
   // Пауза из CRM (старший смены): сайт честно говорит, что записи сейчас нет.
   const paused = (await loadSettings(app().sql)).onlineBookingPaused;
   return (
     <div style={{ minHeight: "100vh", background: "var(--color-bg)", display: "flex", justifyContent: "center" }}>
       <div style={{ width: "100%", maxWidth: 1280, background: "var(--color-bg)", minHeight: "100vh", display: "flex", flexDirection: "column" }}>
-        <SiteHeader phone={clinic.phone} initial={patient?.initial ?? null} firstName={patient?.firstName ?? null} />
+        <SiteHeader phone={clinic.phone} initial={brief?.owner.initial ?? null} firstName={brief?.owner.firstName ?? null} />
         {isDemo() && (
           <div role="note" style={{ margin: "12px var(--page-x) 0", padding: "12px 20px", borderRadius: 20, background: "var(--color-surface)", color: "var(--color-neutral-800)", fontSize: 14, display: "flex", gap: "4px 12px", flexWrap: "wrap" }}>
             <b>Демо-стенд.</b><span>Оплата и чеки ненастоящие, данные стираются каждую ночь. Код приходит СМС на ваш номер, у демо-пациентов — {DEMO_CODE}. ФИО и даты рождения вводите вымышленные.</span>
@@ -32,7 +32,7 @@ export async function SiteFrame({ children }: { children: React.ReactNode }) {
         )}
         {children}
         <SiteFooter clinic={clinic} />
-        <Suspense fallback={null}><BottomNav authed={patient != null} badge={patient?.newDocs ?? 0} /></Suspense>
+        <Suspense fallback={null}><BottomNav authed={brief != null} badge={brief?.newDocs ?? 0} /></Suspense>
       </div>
     </div>
   );
