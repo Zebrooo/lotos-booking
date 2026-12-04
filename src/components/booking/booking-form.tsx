@@ -1,11 +1,14 @@
 "use client";
 // Данные для записи — экран «isForm» прототипа: кто придёт, поля с масками,
-// способ предоплаты, подготовка, согласия и сводка.
+// способ предоплаты, подготовка, согласия и сводка. На телефоне — по макету
+// M-Data: сводка компактной карточкой сверху, кнопка закреплена внизу.
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { maskPhone, maskDob, fieldErrors, dobHint, CONSENT_ERROR, type FormV2, type Who } from "@/lib/forms/booking-v2";
 import { plural } from "@/lib/format";
 import { SummaryRows, asideStyle, kicker, type SummaryRow } from "./summary";
+import { StickyBar } from "./sticky-bar";
+import { ArrowIcon } from "@/components/home/icons";
 
 export type StartPayload = { who: Who; form: FormV2; consentPd: boolean; consentPrepay: boolean; payChoice: "online" | "reserve" };
 export type StartState = { errors: Record<string, string> };
@@ -17,9 +20,12 @@ const WHO: [Who, string, string][] = [
   ["other", "Другой взрослый", "Родственник или знакомый — согласие даст сам по СМС"],
 ];
 type Field = keyof FormV2;
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function BookingForm(props: {
-  backHref: string; today: string; summary: SummaryRow[]; prepayLabel: string; prep: string | null;
+  backHref: string; today: string; summary: SummaryRow[];
+  /** Короткое «когда» для сводки телефона: «завтра, 09:40». */
+  whenShort?: string; prepayLabel: string; prep: string | null;
   payModel: "both" | "online" | "reserve"; deadlineLabel: string | null; consentEdition: string;
   initial: Partial<StartPayload> | null; action: (p: StartPayload) => Promise<StartState>;
 }) {
@@ -46,10 +52,11 @@ export function BookingForm(props: {
     if (serverErr[k]) setServerErr(prev => Object.fromEntries(Object.entries(prev).filter(([key]) => key !== k)));
   };
   const hint = dobHint(who, f, props.today);
-  const chk = (v: boolean) => ({ b: v ? acc : consentErr ? "var(--color-danger)" : "var(--color-neutral-400)", bg: v ? acc : "#fff", m: v ? "✓" : "" });
+  const tick = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5" /></svg>;
+  const chk = (v: boolean) => ({ b: v ? acc : consentErr ? "var(--color-danger)" : "var(--color-neutral-400)", bg: v ? acc : "#fff", m: v ? tick : null });
   const k1 = chk(c1), k2 = chk(c2);
 
-  const input = (k: Field, label: string, extra: React.InputHTMLAttributes<HTMLInputElement> & { full?: boolean } = {}) => {
+  const input = (k: Field, label: React.ReactNode, extra: React.InputHTMLAttributes<HTMLInputElement> & { full?: boolean } = {}) => {
     const { full, ...attrs } = extra;
     const err = show(k);
     const text = err || (k === "dob" && hint ? hint : "");
@@ -80,21 +87,38 @@ export function BookingForm(props: {
       dis: !cashAllowed || props.payModel === "online" },
   ].filter(p => props.payModel !== "reserve" || p.k === "reserve" || !cashAllowed);
 
+  // Компактная сводка телефона: «Когда» крупно, остальное одной строкой (длинный состав анализов — только на десктопе).
+  const whenRow = props.summary.find(r => r.k === "Когда");
+  const restRows = props.summary.filter(r => r.k !== "Когда" && r.k !== "Состав")
+    .sort((a, b) => Number(b.k === "Услуга") - Number(a.k === "Услуга")).map(r => r.v).join(" · ");
+  const errLine = formHasErr ? (nErr === 1 ? "Исправьте отмеченное красным" : `Исправьте отмеченное красным — ${nErr} ${plural(nErr, "пункт", "пункта", "пунктов")}`) : null;
+  const ctaMobile = pending ? "Отправляем код…" : effPay === "online" ? "Получить код и оплатить" : "Получить код и забронировать";
+
   return (
-    <section style={{ display: "flex", flexWrap: "wrap", gap: 32, alignItems: "flex-start" }}>
-      <div style={{ flex: "1 1 520px", minWidth: 0, display: "flex", flexDirection: "column", gap: 28 }}>
-        <Link href={props.backHref} className="plain-link" style={{ cursor: "pointer", fontSize: 14, color: "var(--color-accent-700)" }}>← Изменить время</Link>
-        <h2 style={{ margin: 0, fontSize: "var(--h2-size)", letterSpacing: "-0.025em" }}>Данные для записи</h2>
+    <section className="flow-form" style={{ display: "flex", flexWrap: "wrap", gap: 32, alignItems: "flex-start" }}>
+      <div className="form-col" style={{ flex: "1 1 520px", minWidth: 0, display: "flex", flexDirection: "column", gap: 28 }}>
+        <Link href={props.backHref} className="plain-link only-desktop" style={{ cursor: "pointer", fontSize: 14, color: "var(--color-accent-700)" }}>← Изменить время</Link>
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <h1 className="flow-h" style={{ margin: 0, fontSize: "var(--h2-size)", letterSpacing: "-0.025em" }}>Данные для записи</h1>
+          <Link href={props.backHref} className="plain-link only-mobile" aria-label={`Ваша запись: ${props.summary.map(r => `${r.k} — ${r.v}`).join(", ")}. Изменить`}
+            style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "12px 14px", borderRadius: 16, background: "var(--color-surface)", color: "var(--color-text)", minHeight: 44 }}>
+            <span style={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0 }}>
+              {(props.whenShort ?? whenRow?.v) && <span style={{ fontWeight: 800, fontSize: 15 }}>{cap(props.whenShort ?? whenRow!.v)}</span>}
+              <span style={{ fontSize: 13, color: "var(--color-neutral-700)", lineHeight: 1.35 }}>{restRows}</span>
+            </span>
+            <span style={{ fontSize: 13, fontWeight: 700, color: acc, whiteSpace: "nowrap" }}>Изменить</span>
+          </Link>
+        </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <span style={kicker}>Кто придёт на приём</span>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 10 }}>
+          <span className="flow-kicker">Кто придёт на приём</span>
+          <div className="who-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 10 }}>
             {WHO.map(([k, l, sub]) => {
               const sel = who === k;
               return (
-                <button key={k} type="button" onClick={() => setWho(k)} aria-pressed={sel}
-                  style={{ font: "inherit", textAlign: "left", borderRadius: 20, border: `2px solid ${sel ? acc : "var(--color-neutral-300)"}`, padding: "14px 16px", cursor: "pointer", display: "grid", gridTemplateColumns: "20px minmax(0,1fr)", gap: 10, alignItems: "start", background: sel ? "var(--color-accent-100)" : "#fff", color: "var(--color-text)" }}>
-                  <span style={{ width: 20, height: 20, borderRadius: "50%", border: `2px solid ${sel ? acc : "var(--color-neutral-400)"}`, background: sel ? acc : "#fff", boxShadow: "inset 0 0 0 3px #fff", marginTop: 1 }} />
+                <button key={k} type="button" className="pick-card" onClick={() => setWho(k)} aria-pressed={sel}
+                  style={{ gridTemplateColumns: "22px minmax(0,1fr)", alignItems: "start", minHeight: 52, padding: "12px 16px" }}>
+                  <span className="pick-dot" aria-hidden="true" style={{ marginTop: 1 }} />
                   <span style={{ display: "flex", flexDirection: "column", gap: 3 }}><span style={{ fontWeight: 800, fontSize: 15, lineHeight: 1.25 }}>{l}</span><span style={{ fontSize: 12, lineHeight: 1.35, color: "var(--color-neutral-700)", textWrap: "pretty" }}>{sub}</span></span>
                 </button>
               );
@@ -103,25 +127,25 @@ export function BookingForm(props: {
           {who === "other" && <span style={{ fontSize: 13, color: "var(--color-neutral-800)", textWrap: "pretty" }}>Согласие на обработку данных взрослый даёт сам. Мы пришлём ему СМС со ссылкой — запись подтвердится после его согласия.</span>}
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 16 }}>
+        <div className="flow-fields" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 16 }}>
           {who === "child" && input("repFio", "ФИО родителя или законного представителя", { full: true, autoComplete: "name", placeholder: "Иванова Мария Петровна" })}
           {input("fio", who === "self" ? "ФИО" : "ФИО пациента", { full: true, autoComplete: who === "self" ? "name" : "off", placeholder: "Фамилия Имя Отчество" })}
-          {input("dob", "Дата рождения пациента", { inputMode: "numeric", placeholder: "дд.мм.гггг" })}
-          {input("phone", who === "self" ? "Телефон" : "Ваш телефон — для СМС", { type: "tel", inputMode: "numeric", autoComplete: "tel", placeholder: "+7 900 000-00-00" })}
+          {input("dob", <>Дата рождения<span className="only-desktop" style={{ display: "inline" }}> пациента</span></>, { inputMode: "numeric", placeholder: "дд.мм.гггг" })}
+          {input("phone", who === "self" ? "Телефон" : <>Ваш телефон<span className="only-desktop" style={{ display: "inline" }}> — для СМС</span></>, { type: "tel", inputMode: "numeric", autoComplete: "tel", placeholder: "+7 900 000-00-00" })}
           {who === "other" && input("phone2", "Телефон пациента — для согласия", { full: true, type: "tel", inputMode: "numeric", placeholder: "+7 900 000-00-00" })}
         </div>
 
         {props.payModel !== "online" && (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <span style={kicker}>Как внести предоплату {props.prepayLabel}</span>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 14, background: "transparent" }}>
+            <span className="flow-kicker">Как внести предоплату {props.prepayLabel}</span>
+            <div className="pay-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 14, background: "transparent" }}>
               {payOpts.map(p => {
                 const sel = effPay === p.k;
                 return (
-                  <button key={p.k} type="button" onClick={() => setPay(p.k)} disabled={p.dis}
-                    style={{ font: "inherit", textAlign: "left", borderRadius: 20, border: `2px solid ${sel ? acc : "var(--color-neutral-300)"}`, padding: "16px 18px", cursor: "pointer", display: "grid", gridTemplateColumns: "20px minmax(0,1fr)", gap: 12, alignItems: "start", background: sel ? "var(--color-accent-100)" : "#fff", color: "var(--color-text)", opacity: p.dis ? 0.55 : 1 }}>
-                    <span style={{ width: 20, height: 20, borderRadius: "50%", border: `2px solid ${sel ? acc : "var(--color-neutral-400)"}`, background: sel ? acc : "#fff", boxShadow: "inset 0 0 0 3px #fff", marginTop: 1 }} />
-                    <span style={{ display: "flex", flexDirection: "column", gap: 4 }}><span style={{ fontWeight: 800, fontSize: 16, lineHeight: 1.25 }}>{p.title}</span><span style={{ fontSize: 13, lineHeight: 1.4, color: "var(--color-neutral-700)", textWrap: "pretty" }}>{p.sub}</span></span>
+                  <button key={p.k} type="button" className="pick-card" onClick={() => setPay(p.k)} disabled={p.dis} aria-pressed={sel}
+                    style={{ gridTemplateColumns: "22px minmax(0,1fr)", alignItems: "start" }}>
+                    <span className="pick-dot" aria-hidden="true" style={{ marginTop: 1 }} />
+                    <span style={{ display: "flex", flexDirection: "column", gap: 4 }}><span style={{ fontWeight: 800, fontSize: 15, lineHeight: 1.25 }}>{p.title}</span><span style={{ fontSize: 13, lineHeight: 1.4, color: "var(--color-neutral-700)", textWrap: "pretty" }}>{p.sub}</span></span>
                   </button>
                 );
               })}
@@ -138,11 +162,11 @@ export function BookingForm(props: {
 
         <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: "16px 18px", borderRadius: 20, border: `1px solid ${consentErr ? "var(--color-danger)" : "transparent"}`, background: consentErr ? "var(--color-danger-100)" : "var(--color-surface)" }}>
           <label onClick={e => { if ((e.target as HTMLElement).tagName !== "A") { e.preventDefault(); setC1(!c1); } }} style={{ display: "grid", gridTemplateColumns: "24px minmax(0,1fr)", gap: 10, cursor: "pointer", fontSize: 14, alignItems: "start" }}>
-            <span role="checkbox" aria-checked={c1} tabIndex={0} onKeyDown={e => { if (e.key === " ") { e.preventDefault(); setC1(!c1); } }} style={{ width: 22, height: 22, borderRadius: 7, border: `2px solid ${k1.b}`, background: k1.bg, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 800 }}>{k1.m}</span>
+            <span role="checkbox" aria-checked={c1} tabIndex={0} onKeyDown={e => { if (e.key === " ") { e.preventDefault(); setC1(!c1); } }} style={{ width: 22, height: 22, borderRadius: 7, border: `2px solid ${k1.b}`, background: k1.bg, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center" }}>{k1.m}</span>
             <span>Даю <a href="/dokumenty/soglasie-pd" target="_blank">согласие на обработку персональных данных</a> {who === "child" ? "моих и ребёнка" : ""} (отдельный документ, ред. от {props.consentEdition})</span>
           </label>
           <label onClick={e => { if ((e.target as HTMLElement).tagName !== "A") { e.preventDefault(); setC2(!c2); } }} style={{ display: "grid", gridTemplateColumns: "24px minmax(0,1fr)", gap: 10, cursor: "pointer", fontSize: 14, alignItems: "start" }}>
-            <span role="checkbox" aria-checked={c2} tabIndex={0} onKeyDown={e => { if (e.key === " ") { e.preventDefault(); setC2(!c2); } }} style={{ width: 22, height: 22, borderRadius: 7, border: `2px solid ${k2.b}`, background: k2.bg, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 800 }}>{k2.m}</span>
+            <span role="checkbox" aria-checked={c2} tabIndex={0} onKeyDown={e => { if (e.key === " ") { e.preventDefault(); setC2(!c2); } }} style={{ width: 22, height: 22, borderRadius: 7, border: `2px solid ${k2.b}`, background: k2.bg, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center" }}>{k2.m}</span>
             <span>Принимаю <a href="/dokumenty/predoplata" target="_blank">договор-оферту и условия предоплаты</a>: {props.prepayLabel} засчитываются в стоимость приёма; при отмене предоплата возвращается полностью</span>
           </label>
           {consentErr && (
@@ -153,15 +177,22 @@ export function BookingForm(props: {
         </div>
       </div>
 
-      <aside style={asideStyle}>
+      <aside className="only-desktop" style={asideStyle}>
         <span style={kicker}>Ваша запись</span>
         <SummaryRows rows={props.summary} />
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}><span style={{ fontSize: 14 }}>Предоплата</span><span style={{ fontWeight: 800, fontSize: 26 }}>{props.prepayLabel}</span></div>
         <span style={{ fontSize: 12, color: "var(--color-neutral-700)" }}>{effPay === "online" ? "Код и ссылку на оплату пришлём одним СМС." : `Время закрепим за вами до ${props.deadlineLabel}.`}</span>
-        {formHasErr && <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-danger)" }}>{nErr === 1 ? "Исправьте отмеченное красным" : `Исправьте отмеченное красным — ${nErr} ${plural(nErr, "пункт", "пункта", "пунктов")}`}</span>}
+        {errLine && <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-danger)" }}>{errLine}</span>}
         {serverErr._form && <span role="alert" style={{ fontSize: 13, fontWeight: 600, color: "var(--color-danger)" }}>{serverErr._form}</span>}
-        <button className="btn btn-primary" onClick={submit} disabled={pending} style={{ padding: "14px 16px", fontSize: 15, justifyContent: "space-between" }}>{pending ? "Отправляем код…" : "Получить код"}<span>→</span></button>
+        <button type="button" className="btn btn-primary" onClick={submit} disabled={pending} style={{ padding: "14px 16px", fontSize: 15, justifyContent: "space-between" }}>{pending ? "Отправляем код…" : "Получить код"}<span>→</span></button>
       </aside>
+
+      <StickyBar className="only-mobile">
+        {errLine && <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-danger)", textAlign: "center" }}>{errLine}</span>}
+        {serverErr._form && <span role="alert" style={{ fontSize: 13, fontWeight: 600, color: "var(--color-danger)", textAlign: "center" }}>{serverErr._form}</span>}
+        <button type="button" className="btn btn-primary flow-cta" onClick={submit} disabled={pending}>{ctaMobile}<ArrowIcon /></button>
+        <span style={{ fontSize: 12, color: "var(--color-neutral-700)", textAlign: "center" }}>{effPay === "online" ? "Пришлём код по СМС на указанный телефон" : `Время закрепим за вами до ${props.deadlineLabel}`}</span>
+      </StickyBar>
     </section>
   );
 }

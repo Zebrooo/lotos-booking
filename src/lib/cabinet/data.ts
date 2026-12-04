@@ -177,3 +177,19 @@ export async function cabinetData(sql: Db, clock: Clock, phone: string): Promise
     consents, taxRequested: !!tax, taxReady: !!tax?.handledAt && tax.result === "Справка готова", taxReadyOn: tax ? localDay(new Date(tax.at.getTime() + TAX_READY_DAYS * 86_400_000)) : null, recommendation,
   };
 }
+
+/**
+ * Число новых документов кабинета — для шапки и нижнего меню на каждой странице.
+ * Правило то же, что у isNew в cabinetData: не прочитан этим телефоном и уже готов;
+ * документы — владельца и детей до 18 лет с тем же номером.
+ */
+export async function newDocsCount(sql: Db, clock: Clock, phone: string, ownerId: number): Promise<number> {
+  const today = localDay(clock.now());
+  const adultBorn = `${Number(today.slice(0, 4)) - 18}${today.slice(4)}`;
+  const [r] = await sql<{ n: number }[]>`select count(*)::int as n
+    from medical_documents d join patients p on p.id = d.patient_id
+    where p.phone = ${phone} and (p.id = ${ownerId} or p.birth_date > ${adultBorn})
+      and (d.ready_on is null or d.ready_on <= ${today})
+      and not exists (select 1 from document_reads x where x.document_id = d.id and x.phone = ${phone})`;
+  return r?.n ?? 0;
+}

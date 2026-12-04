@@ -9,7 +9,7 @@ import { reserveSettings } from "@/lib/usecases/start-booking";
 import { reserveDeadline } from "@/domain/reserve";
 import { localDay } from "@/domain/time";
 import { first, positiveInt } from "@/lib/params";
-import { rub, dayLong, hhmmOf, shortName } from "@/lib/format";
+import { rub, dayLong, hhmmOf, shortName, nearestLabel } from "@/lib/format";
 import { readPrefill } from "@/lib/prefill";
 import { Stepper, Main } from "@/components/site/stepper";
 import { BookingForm } from "@/components/booking/booking-form";
@@ -37,7 +37,7 @@ export default async function PatientData(props: PageProps<"/vrach/[doctorId]/da
 
   return (
     <>
-      <Stepper step={2} />
+      <Stepper step={2} backHref={backHref} />
       <Main>
         {!free || settings.onlineBookingPaused ? (
           <section style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 560 }}>
@@ -47,7 +47,7 @@ export default async function PatientData(props: PageProps<"/vrach/[doctorId]/da
           </section>
         ) : (
           <BookingForm
-            backHref={backHref} today={today} prepayLabel={rub(svc.prepayKopecks)} prep={svc.prepNote}
+            backHref={backHref} today={today} whenShort={nearestLabel(startsAt, today)} prepayLabel={rub(svc.prepayKopecks)} prep={svc.prepNote}
             summary={[{ k: "Врач", v: shortName(doctor.fullName) }, { k: "Услуга", v: svc.name }, { k: "Когда", v: `${dayLong(day, today)}, ${hhmmOf(startsAt)}` }, { k: "Стоимость", v: rub(svc.priceKopecks) }]}
             payModel={settings.payModel} deadlineLabel={deadline ? `${hhmmOf(deadline)} ${dayLong(localDay(deadline), today)}` : null}
             consentEdition={consent ? consent.publishedAt.toLocaleDateString("ru-RU", { timeZone: "Asia/Yekaterinburg" }) : "—"}

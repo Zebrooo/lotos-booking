@@ -37,7 +37,7 @@ export default async function DoctorPage(props: PageProps<"/vrach/[doctorId]">) 
 
   return (
     <>
-      <Stepper step={1} />
+      <Stepper step={1} backHref={reschedule ? `/?perenos=${reschedule.token}` : "/"} />
       <Main>
         <DoctorBooking
           key={`${doctor.id}:${serviceId}`}
